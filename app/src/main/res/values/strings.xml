@@ -1,0 +1,63 @@
+<resources>
+    <string name="app_name">MediaNotiRepost</string>
+    <string name="tab_workbench">Workbench</string>
+    <string name="tab_rules">Rules</string>
+    <string name="tab_history">History</string>
+
+    <string name="notification_channel_name">Clean Media Repost</string>
+    <string name="notification_channel_desc">Active clean MediaSession notification for AirLyrics detection</string>
+    <string name="notification_action_stop">Stop</string>
+    <string name="notification_default_station">Radio Broadcast</string>
+
+    <string name="status_on_air">ON AIR</string>
+    <string name="status_standby">STANDBY</string>
+    <string name="status_broadcasting_to_airlyrics">Broadcasting clean MediaSession for AirLyrics</string>
+    <string name="status_ready_hint">Share from any radio app, paste track text, or enter fields below</string>
+
+    <string name="btn_paste_clipboard">Paste Clipboard</string>
+    <string name="btn_blank_entry">Blank Manual Entry</string>
+    <string name="btn_split_field">Split</string>
+    <string name="btn_use_artist">Use as Artist</string>
+    <string name="btn_use_title">Use as Title</string>
+    <string name="btn_swap_artist_title">Swap Artist &amp; Title</string>
+    <string name="btn_save_rule">Save Rule</string>
+    <string name="btn_repost_now">Repost / Update</string>
+    <string name="btn_stop_repost">Stop</string>
+    <string name="btn_repost_again">Repost Again</string>
+    <string name="btn_grant_notif_permission">Enable Notifications</string>
+
+    <string name="section_intake">Track Intake</string>
+    <string name="section_raw_fields">Raw Metadata Fields</string>
+    <string name="section_extraction">Extraction Controls</string>
+    <string name="section_clean_output">Clean Broadcast Output</string>
+
+    <string name="label_source_station">Station / Source App</string>
+    <string name="label_raw_title">Raw Title</string>
+    <string name="label_raw_text">Raw Artist / Text</string>
+    <string name="label_raw_subtext">Raw SubText</string>
+    <string name="label_raw_infotext">Raw InfoText</string>
+    <string name="label_raw_bigtext">Raw BigText</string>
+    <string name="label_clean_title">Clean Song Title</string>
+    <string name="label_clean_artist">Clean Artist</string>
+    <string name="label_clean_album">Album / Station</string>
+
+    <string name="notification_listener_label">MediaNotiRepost Listener</string>
+    <string name="section_listener">Notification Listener &amp; Auto-Repost</string>
+    <string name="btn_read_active_notifications">Read Active</string>
+    <string name="btn_notification_access_settings">Listener Access</string>
+    <string name="toggle_auto_repost_intake">Background Auto-Repost</string>
+    <string name="toggle_auto_repost_subtitle">Automatically read incoming radio notifications and repost clean MediaSession metadata</string>
+    <string name="toggle_strip_prefix">Strip \"Now Playing:\" prefixes</string>
+    <string name="toggle_strip_tags">Strip [LIVE] / [FM] / (Radio Edit) tags</string>
+    <string name="toggle_station_to_album">Move original station name to Album</string>
+
+    <string name="permission_banner_title">Notification Permission Required</string>
+    <string name="permission_banner_body">Allow notifications so MediaNotiRepost can post an active MediaStyle session for AirLyrics.</string>
+
+    <string name="empty_history_title">No Reposted Tracks Yet</string>
+    <string name="empty_history_body">Repost a cleaned track from the Workbench to log it here for one-tap replay.</string>
+    <string name="empty_rules_title">No Saved Rules Yet</string>
+    <string name="empty_rules_body">Create a station rule here, save one from the Workbench, or restore from a JSON backup file.</string>
+    <string name="btn_save_backup">Save Backup</string>
+    <string name="btn_restore_backup">Restore Backup</string>
+</resources>

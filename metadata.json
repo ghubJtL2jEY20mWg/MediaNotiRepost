@@ -1,0 +1,6 @@
+{
+  "name": "MediaNotiRepost",
+  "description": "Clean radio track metadata workbench and MediaSession reposter for AirLyrics listeners.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

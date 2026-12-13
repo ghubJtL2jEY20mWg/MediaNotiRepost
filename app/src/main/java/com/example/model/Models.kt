@@ -1,0 +1,124 @@
+package com.example.model
+
+enum class MetadataField(val displayLabel: String) {
+    TITLE("Raw Title"),
+    TEXT("Raw Artist / Text"),
+    SUB_TEXT("Raw SubText"),
+    INFO_TEXT("Raw InfoText"),
+    BIG_TEXT("Raw BigText")
+}
+
+enum class ExtractionMode(val displayLabel: String) {
+    EASY_SPLIT("Easy Split"),
+    FIELD_REGEX("Field + RegexExtract")
+}
+
+enum class SplitMethod(val displayLabel: String) {
+    AUTO("Auto-detect"),
+    CUSTOM_DELIMITER("Custom Delimiter"),
+    REGEX("Regex")
+}
+
+enum class FieldOrder(val displayLabel: String) {
+    ARTIST_TITLE("Artist → Title"),
+    TITLE_ARTIST("Title → Artist")
+}
+
+enum class InputSourceKind(val badge: String) {
+    NOTIFICATION("Notification"),
+    SHARED("Shared"),
+    CLIPBOARD("Clipboard"),
+    MANUAL("Manual"),
+    PRESET("Station Test")
+}
+
+data class RawMetadataBundle(
+    val sourceLabel: String = "",
+    val sourcePackage: String = "",
+    val rawTitle: String = "",
+    val rawText: String = "",
+    val rawSubText: String = "",
+    val rawInfoText: String = "",
+    val rawBigText: String = ""
+) {
+    fun valueFor(field: MetadataField): String = when (field) {
+        MetadataField.TITLE -> rawTitle
+        MetadataField.TEXT -> rawText
+        MetadataField.SUB_TEXT -> rawSubText
+        MetadataField.INFO_TEXT -> rawInfoText
+        MetadataField.BIG_TEXT -> rawBigText
+    }
+}
+
+data class CapturedTrackInput(
+    val id: String,
+    val metadata: RawMetadataBundle,
+    val timestampMs: Long,
+    val sourceKind: InputSourceKind,
+    val artworkKey: String? = null
+) {
+    val shortSummary: String
+        get() {
+            val primary = metadata.rawText.ifBlank {
+                metadata.rawSubText.ifBlank {
+                    metadata.rawTitle.ifBlank { metadata.rawBigText }
+                }
+            }
+            val label = metadata.sourceLabel.ifBlank { sourceKind.badge }
+            return if (primary.isNotBlank()) "$label · $primary" else label
+        }
+}
+
+data class ExtractionConfig(
+    val mode: ExtractionMode = ExtractionMode.EASY_SPLIT,
+    val sourceField: MetadataField = MetadataField.TEXT,
+    val splitMethod: SplitMethod = SplitMethod.AUTO,
+    val customDelimiter: String = " - ",
+    val regexPattern: String = """^(.+?)\s*[-–—|:/]\s*(.+)$""",
+    val fieldOrder: FieldOrder = FieldOrder.ARTIST_TITLE,
+    val artistField: MetadataField = MetadataField.TEXT,
+    val artistRegex: String = "",
+    val titleField: MetadataField = MetadataField.TITLE,
+    val titleRegex: String = "",
+    val stripNowPlayingPrefix: Boolean = true,
+    val stripBracketedTags: Boolean = true,
+    val moveStationToAlbum: Boolean = true
+)
+
+data class ExtractionResult(
+    val cleanTitle: String = "",
+    val cleanArtist: String = "",
+    val cleanAlbum: String = "",
+    val matchedDelimiter: String? = null,
+    val regexError: String? = null,
+    val artistRegexError: String? = null,
+    val titleRegexError: String? = null
+)
+
+data class StationRule(
+    val id: String,
+    val name: String,
+    val sourceFilter: String,
+    val enabled: Boolean = true,
+    val config: ExtractionConfig = ExtractionConfig(),
+    val sampleBundle: RawMetadataBundle = RawMetadataBundle()
+)
+
+data class RepostHistoryEntry(
+    val id: String,
+    val timestampMs: Long,
+    val sourceApp: String,
+    val cleanArtist: String,
+    val cleanTitle: String,
+    val cleanAlbum: String
+)
+
+data class RepostBroadcastState(
+    val isActive: Boolean = false,
+    val title: String = "",
+    val artist: String = "",
+    val album: String = "",
+    val sourceApp: String = "",
+    val updatedAtMs: Long = 0L,
+    val artworkKey: String? = null
+)
