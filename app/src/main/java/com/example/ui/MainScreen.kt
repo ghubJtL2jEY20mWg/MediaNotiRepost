@@ -215,7 +215,6 @@ fun MainScreen(
                             onSwapArtistTitle = viewModel::swapCleanArtistAndTitle,
                             onCleanTitleChange = viewModel::updateCleanTitle,
                             onCleanArtistChange = viewModel::updateCleanArtist,
-                            onCleanAlbumChange = viewModel::updateCleanAlbum,
                             onAutoRepostToggle = viewModel::setAutoRepostOnIntake,
                             onSaveRule = viewModel::saveCurrentWorkbenchAsRule,
                             onRepostNow = {

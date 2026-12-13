@@ -54,9 +54,13 @@ data class CapturedTrackInput(
     val id: String,
     val metadata: RawMetadataBundle,
     val timestampMs: Long,
-    val sourceKind: InputSourceKind,
-    val artworkKey: String? = null
+    val sourceKind: InputSourceKind
 ) {
+    val displayName: String
+        get() = metadata.sourceLabel.ifBlank {
+            metadata.sourcePackage.ifBlank { sourceKind.badge }
+        }
+
     val shortSummary: String
         get() {
             val primary = metadata.rawText.ifBlank {
@@ -64,7 +68,7 @@ data class CapturedTrackInput(
                     metadata.rawTitle.ifBlank { metadata.rawBigText }
                 }
             }
-            val label = metadata.sourceLabel.ifBlank { sourceKind.badge }
+            val label = displayName
             return if (primary.isNotBlank()) "$label · $primary" else label
         }
 }
@@ -81,14 +85,12 @@ data class ExtractionConfig(
     val titleField: MetadataField = MetadataField.TITLE,
     val titleRegex: String = "",
     val stripNowPlayingPrefix: Boolean = true,
-    val stripBracketedTags: Boolean = true,
-    val moveStationToAlbum: Boolean = true
+    val stripBracketedTags: Boolean = true
 )
 
 data class ExtractionResult(
     val cleanTitle: String = "",
     val cleanArtist: String = "",
-    val cleanAlbum: String = "",
     val matchedDelimiter: String? = null,
     val regexError: String? = null,
     val artistRegexError: String? = null,
@@ -109,16 +111,13 @@ data class RepostHistoryEntry(
     val timestampMs: Long,
     val sourceApp: String,
     val cleanArtist: String,
-    val cleanTitle: String,
-    val cleanAlbum: String
+    val cleanTitle: String
 )
 
 data class RepostBroadcastState(
     val isActive: Boolean = false,
     val title: String = "",
     val artist: String = "",
-    val album: String = "",
     val sourceApp: String = "",
-    val updatedAtMs: Long = 0L,
-    val artworkKey: String? = null
+    val updatedAtMs: Long = 0L
 )

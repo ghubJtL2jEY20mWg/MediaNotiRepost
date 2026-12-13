@@ -1,18 +1,19 @@
 package com.example.service
 
+import android.content.ComponentName
 import android.content.Context
+import android.service.notification.NotificationListenerService
 import androidx.core.app.NotificationManagerCompat
 import com.example.model.CapturedTrackInput
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.lang.ref.WeakReference
 
 object NotificationListenerBridge {
+
+    private const val MAX_CAPTURED_ITEMS = 12
 
     private var serviceRef: WeakReference<MediaNotificationListenerService>? = null
 
@@ -21,9 +22,6 @@ object NotificationListenerBridge {
 
     private val _capturedNotifications = MutableStateFlow<List<CapturedTrackInput>>(emptyList())
     val capturedNotifications: StateFlow<List<CapturedTrackInput>> = _capturedNotifications.asStateFlow()
-
-    private val _latestCaptured = MutableSharedFlow<CapturedTrackInput>(extraBufferCapacity = 16)
-    val latestCaptured: SharedFlow<CapturedTrackInput> = _latestCaptured.asSharedFlow()
 
     fun attachService(service: MediaNotificationListenerService) {
         serviceRef = WeakReference(service)
@@ -43,13 +41,21 @@ object NotificationListenerBridge {
         }.getOrDefault(false)
     }
 
+    fun requestRebindIfNeeded(context: Context): Boolean {
+        if (_isConnected.value || !isListenerPermissionGranted(context)) return false
+        return runCatching {
+            val component = ComponentName(context, MediaNotificationListenerService::class.java)
+            NotificationListenerService.requestRebind(component)
+            true
+        }.getOrDefault(false)
+    }
+
     fun onMediaNotificationCaptured(input: CapturedTrackInput) {
-        val signature = input.contentSignature()
+        val appKey = input.appKey()
         _capturedNotifications.update { current ->
-            val filtered = current.filterNot { it.contentSignature() == signature }
-            (listOf(input) + filtered).take(25)
+            val filtered = current.filterNot { it.appKey() == appKey }
+            (listOf(input) + filtered).take(MAX_CAPTURED_ITEMS)
         }
-        _latestCaptured.tryEmit(input)
     }
 
     fun requestActiveNotificationsScan(): Int {
@@ -57,14 +63,7 @@ object NotificationListenerBridge {
         return service.scanActiveNotifications(triggerAutoRepost = true)
     }
 
-    private fun CapturedTrackInput.contentSignature(): String {
-        return listOf(
-            metadata.sourcePackage,
-            metadata.rawTitle,
-            metadata.rawText,
-            metadata.rawSubText,
-            metadata.rawInfoText,
-            metadata.rawBigText
-        ).joinToString("|")
+    private fun CapturedTrackInput.appKey(): String {
+        return metadata.sourcePackage.ifBlank { metadata.sourceLabel }.lowercase()
     }
 }

@@ -172,7 +172,6 @@ class AppPreferencesRepository(private val context: Context) {
                 put("titleRegex", rule.config.titleRegex)
                 put("stripNowPlayingPrefix", rule.config.stripNowPlayingPrefix)
                 put("stripBracketedTags", rule.config.stripBracketedTags)
-                put("moveStationToAlbum", rule.config.moveStationToAlbum)
                 put("sampleSourceLabel", rule.sampleBundle.sourceLabel)
                 put("sampleRawTitle", rule.sampleBundle.rawTitle)
                 put("sampleRawText", rule.sampleBundle.rawText)
@@ -234,8 +233,7 @@ class AppPreferencesRepository(private val context: Context) {
                             titleField = titleField,
                             titleRegex = obj.optString("titleRegex", ""),
                             stripNowPlayingPrefix = obj.optBoolean("stripNowPlayingPrefix", true),
-                            stripBracketedTags = obj.optBoolean("stripBracketedTags", true),
-                            moveStationToAlbum = obj.optBoolean("moveStationToAlbum", true)
+                            stripBracketedTags = obj.optBoolean("stripBracketedTags", true)
                         ),
                         sampleBundle = RawMetadataBundle(
                             sourceLabel = obj.optString("sampleSourceLabel", ""),
@@ -261,7 +259,6 @@ class AppPreferencesRepository(private val context: Context) {
                     put("sourceApp", entry.sourceApp)
                     put("cleanArtist", entry.cleanArtist)
                     put("cleanTitle", entry.cleanTitle)
-                    put("cleanAlbum", entry.cleanAlbum)
                 }
             )
         }
@@ -286,8 +283,7 @@ class AppPreferencesRepository(private val context: Context) {
                         timestampMs = obj.optLong("timestampMs", 0L),
                         sourceApp = obj.optString("sourceApp", ""),
                         cleanArtist = obj.optString("cleanArtist", ""),
-                        cleanTitle = obj.optString("cleanTitle", ""),
-                        cleanAlbum = obj.optString("cleanAlbum", "")
+                        cleanTitle = obj.optString("cleanTitle", "")
                     )
                 )
             }

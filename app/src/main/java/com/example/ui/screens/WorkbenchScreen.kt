@@ -87,7 +87,6 @@ fun WorkbenchScreen(
     onSwapArtistTitle: () -> Unit,
     onCleanTitleChange: (String) -> Unit,
     onCleanArtistChange: (String) -> Unit,
-    onCleanAlbumChange: (String) -> Unit,
     onAutoRepostToggle: (Boolean) -> Unit,
     onSaveRule: (String, String) -> Unit,
     onRepostNow: () -> Unit,
@@ -118,7 +117,112 @@ fun WorkbenchScreen(
                 onStop = onStopRepost
             )
 
-            // 1. Notification Listener & Auto-Repost Card
+            // 2. Clean Output & Broadcast Actions Card
+            Card(
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    SectionHeader(
+                        title = stringResource(R.string.section_clean_output),
+                        icon = Icons.Rounded.PlayArrow
+                    )
+
+                    OutlinedTextField(
+                        value = state.cleanTitle,
+                        onValueChange = onCleanTitleChange,
+                        label = { Text(stringResource(R.string.label_clean_title)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("clean_title_input")
+                    )
+
+                    OutlinedTextField(
+                        value = state.cleanArtist,
+                        onValueChange = onCleanArtistChange,
+                        label = { Text(stringResource(R.string.label_clean_artist)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("clean_artist_input")
+                    )
+
+                    Spacer(Modifier.height(4.dp))
+
+                    Button(
+                        onClick = onRepostNow,
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(vertical = 14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("repost_media_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Radio,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.btn_repost_now),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showSaveRuleDialog = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("save_station_rule_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.BookmarkAdd,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.btn_save_rule))
+                        }
+
+                        FilledTonalButton(
+                            onClick = onStopRepost,
+                            enabled = state.broadcastState.isActive,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("stop_media_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Stop,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.btn_stop_repost))
+                        }
+                    }
+                }
+            }
+
+            // 3. Notification Listener & Auto-Repost Card
             Card(
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -220,10 +324,10 @@ fun WorkbenchScreen(
                                     onClick = { onSelectRecentInput(item) },
                                     label = {
                                         Text(
-                                            text = item.shortSummary,
+                                            text = item.displayName,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.widthIn(max = 260.dp)
+                                            modifier = Modifier.widthIn(max = 220.dp)
                                         )
                                     },
                                     modifier = Modifier.testTag("recent_input_chip_${item.id}")
@@ -603,129 +707,6 @@ fun WorkbenchScreen(
                         },
                         testTag = "toggle_strip_tags"
                     )
-                    ToggleSwitchRow(
-                        title = stringResource(R.string.toggle_station_to_album),
-                        checked = state.config.moveStationToAlbum,
-                        onCheckedChange = { checked ->
-                            onConfigChange { it.copy(moveStationToAlbum = checked) }
-                        },
-                        testTag = "toggle_station_to_album"
-                    )
-                }
-            }
-
-            // 4. Clean Output & Broadcast Actions Card
-            Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    SectionHeader(
-                        title = stringResource(R.string.section_clean_output),
-                        icon = Icons.Rounded.PlayArrow
-                    )
-
-                    OutlinedTextField(
-                        value = state.cleanTitle,
-                        onValueChange = onCleanTitleChange,
-                        label = { Text(stringResource(R.string.label_clean_title)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("clean_title_input")
-                    )
-
-                    OutlinedTextField(
-                        value = state.cleanArtist,
-                        onValueChange = onCleanArtistChange,
-                        label = { Text(stringResource(R.string.label_clean_artist)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("clean_artist_input")
-                    )
-
-                    OutlinedTextField(
-                        value = state.cleanAlbum,
-                        onValueChange = onCleanAlbumChange,
-                        label = { Text(stringResource(R.string.label_clean_album)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("clean_album_input")
-                    )
-
-                    Spacer(Modifier.height(4.dp))
-
-                    Button(
-                        onClick = onRepostNow,
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(vertical = 14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 52.dp)
-                            .testTag("repost_media_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Radio,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.btn_repost_now),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { showSaveRuleDialog = true },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("save_station_rule_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.BookmarkAdd,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.btn_save_rule))
-                        }
-
-                        FilledTonalButton(
-                            onClick = onStopRepost,
-                            enabled = state.broadcastState.isActive,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("stop_media_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Stop,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.btn_stop_repost))
-                        }
-                    }
                 }
             }
 
@@ -735,7 +716,7 @@ fun WorkbenchScreen(
 
     if (showSaveRuleDialog) {
         SaveStationRuleDialog(
-            initialName = state.rawBundle.sourceLabel.ifBlank { state.cleanAlbum },
+            initialName = state.rawBundle.sourceLabel,
             initialFilter = state.rawBundle.sourceLabel.lowercase(),
             onDismiss = { showSaveRuleDialog = false },
             onConfirm = { name, filter ->

@@ -43,14 +43,11 @@ data class MainUiState(
     val isListenerPermissionGranted: Boolean = false,
     val isListenerConnected: Boolean = false,
     val capturedNotifications: List<CapturedTrackInput> = emptyList(),
-    val recentInputs: List<CapturedTrackInput> = emptyList(),
     val selectedInputId: String? = null,
-    val selectedArtworkKey: String? = null,
     val rawBundle: RawMetadataBundle = RawMetadataBundle(),
     val config: ExtractionConfig = ExtractionConfig(),
     val cleanTitle: String = "",
     val cleanArtist: String = "",
-    val cleanAlbum: String = "",
     val matchedDelimiter: String? = null,
     val regexError: String? = null,
     val artistRegexError: String? = null,
@@ -106,17 +103,10 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
                 connected to captured
             }.collect { (connected, captured) ->
                 _uiState.update { current ->
-                    val manualItems = current.recentInputs.filter { it.sourceKind != InputSourceKind.NOTIFICATION }
-                    val mergedRecent = (captured + manualItems)
-                        .distinctBy { it.id }
-                        .sortedByDescending { it.timestampMs }
-                        .take(25)
-
                     val baseUpdated = current.copy(
                         isListenerConnected = connected,
                         isListenerPermissionGranted = connected || NotificationListenerBridge.isListenerPermissionGranted(getApplication()),
-                        capturedNotifications = captured,
-                        recentInputs = mergedRecent
+                        capturedNotifications = captured
                     )
 
                     // Auto-populate workbench if it is currently empty and a notification was captured
@@ -127,7 +117,7 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
                         captured.isNotEmpty()
                     ) {
                         val first = captured.first()
-                        applyBundleToState(baseUpdated, first.metadata, first.id, first.artworkKey)
+                        applyBundleToState(baseUpdated, first.metadata, first.id)
                     } else {
                         baseUpdated
                     }
@@ -139,6 +129,9 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
     fun refreshListenerPermission() {
         val granted = NotificationListenerBridge.isListenerPermissionGranted(getApplication())
         val connected = NotificationListenerBridge.isConnected.value
+        if (granted && !connected) {
+            NotificationListenerBridge.requestRebindIfNeeded(getApplication())
+        }
         _uiState.update {
             it.copy(
                 isListenerPermissionGranted = granted || connected,
@@ -152,7 +145,13 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         val count = NotificationListenerBridge.requestActiveNotificationsScan()
         when {
             count < 0 -> {
-                emitMessage("Enable Notification Access first so MediaNotiRepost can read active media notifications")
+                val granted = NotificationListenerBridge.isListenerPermissionGranted(getApplication())
+                if (granted) {
+                    NotificationListenerBridge.requestRebindIfNeeded(getApplication())
+                    emitMessage("Reconnecting notification listener — tap Read Active again in a moment")
+                } else {
+                    emitMessage("Enable Notification Access first so MediaNotiRepost can read active media notifications")
+                }
             }
 
             count == 0 -> {
@@ -164,7 +163,7 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
                 if (newest != null) {
                     selectRecentInput(newest)
                 }
-                val label = if (count == 1) "1 active media notification" else "$count active media notifications"
+                val label = if (count == 1) "1 active media app" else "$count active media apps"
                 emitMessage("Captured $label")
             }
         }
@@ -203,67 +202,9 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
-    fun pasteClipboardText(clipboardText: String) {
-        val trimmed = clipboardText.trim()
-        if (trimmed.isEmpty()) {
-            emitMessage("Clipboard is empty")
-            return
-        }
-
-        val lines = trimmed.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val bundle = if (lines.size >= 2) {
-            RawMetadataBundle(
-                sourceLabel = lines.first(),
-                rawTitle = lines.first(),
-                rawText = lines[1],
-                rawSubText = lines.getOrNull(2).orEmpty(),
-                rawBigText = trimmed
-            )
-        } else {
-            RawMetadataBundle(
-                sourceLabel = "Clipboard",
-                rawTitle = "",
-                rawText = trimmed,
-                rawBigText = trimmed
-            )
-        }
-
-        ingestTrackInput(
-            bundle = bundle,
-            sourceKind = InputSourceKind.CLIPBOARD,
-            allowAutoRepost = true
-        )
-        emitMessage("Loaded track from clipboard")
-    }
-
-    fun createBlankManualEntry() {
-        val blank = RawMetadataBundle(sourceLabel = "Manual Entry")
-        val input = CapturedTrackInput(
-            id = UUID.randomUUID().toString(),
-            metadata = blank,
-            timestampMs = System.currentTimeMillis(),
-            sourceKind = InputSourceKind.MANUAL
-        )
-        _uiState.update { state ->
-            state.copy(
-                activeTab = AppTab.WORKBENCH,
-                recentInputs = (listOf(input) + state.recentInputs).take(25),
-                selectedInputId = input.id,
-                selectedArtworkKey = null,
-                rawBundle = blank,
-                cleanTitle = "",
-                cleanArtist = "",
-                cleanAlbum = "",
-                matchedDelimiter = null,
-                regexError = null,
-                activeRuleName = null
-            )
-        }
-    }
-
     fun selectRecentInput(input: CapturedTrackInput) {
         _uiState.update { state ->
-            applyBundleToState(state, input.metadata, input.id, input.artworkKey)
+            applyBundleToState(state, input.metadata, input.id)
         }
     }
 
@@ -284,33 +225,6 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { state ->
             val updatedBundle = state.rawBundle.copy(sourceLabel = value)
             applyExtraction(state.copy(rawBundle = updatedBundle))
-        }
-    }
-
-    fun splitField(field: MetadataField) {
-        _uiState.update { state ->
-            val updatedConfig = state.config.copy(sourceField = field)
-            applyExtraction(state.copy(config = updatedConfig))
-        }
-    }
-
-    fun useFieldAsArtist(field: MetadataField) {
-        _uiState.update { state ->
-            val cleaned = TrackExtractionEngine.cleanText(
-                state.rawBundle.valueFor(field),
-                state.config
-            )
-            state.copy(cleanArtist = cleaned)
-        }
-    }
-
-    fun useFieldAsTitle(field: MetadataField) {
-        _uiState.update { state ->
-            val cleaned = TrackExtractionEngine.cleanText(
-                state.rawBundle.valueFor(field),
-                state.config
-            )
-            state.copy(cleanTitle = cleaned)
         }
     }
 
@@ -357,10 +271,6 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(cleanArtist = value) }
     }
 
-    fun updateCleanAlbum(value: String) {
-        _uiState.update { it.copy(cleanAlbum = value) }
-    }
-
     fun setAutoRepostOnIntake(enabled: Boolean) {
         viewModelScope.launch {
             repository.setAutoRepostOnIntake(enabled)
@@ -371,8 +281,7 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         val state = _uiState.value
         val title = state.cleanTitle.trim()
         val artist = state.cleanArtist.trim()
-        val album = state.cleanAlbum.trim()
-        val sourceApp = state.rawBundle.sourceLabel.trim().ifBlank { album.ifBlank { "Manual" } }
+        val sourceApp = state.rawBundle.sourceLabel.trim().ifBlank { "Manual" }
 
         if (title.isBlank() && artist.isBlank()) {
             emitMessage("Enter a song title or artist before reposting")
@@ -382,9 +291,7 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         repostTrack(
             title = title,
             artist = artist,
-            album = album,
-            sourceApp = sourceApp,
-            artworkKey = state.selectedArtworkKey
+            sourceApp = sourceApp
         )
     }
 
@@ -393,16 +300,13 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
             state.copy(
                 cleanTitle = entry.cleanTitle,
                 cleanArtist = entry.cleanArtist,
-                cleanAlbum = entry.cleanAlbum,
                 rawBundle = state.rawBundle.copy(sourceLabel = entry.sourceApp)
             )
         }
         repostTrack(
             title = entry.cleanTitle,
             artist = entry.cleanArtist,
-            album = entry.cleanAlbum,
-            sourceApp = entry.sourceApp,
-            artworkKey = null
+            sourceApp = entry.sourceApp
         )
     }
 
@@ -518,27 +422,19 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
             rule.sampleBundle
         }
 
-        val input = CapturedTrackInput(
-            id = UUID.randomUUID().toString(),
-            metadata = bundle,
-            timestampMs = System.currentTimeMillis(),
-            sourceKind = InputSourceKind.PRESET
-        )
-
         _uiState.update { state ->
             val extracted = TrackExtractionEngine.extract(bundle, rule.config)
             state.copy(
                 activeTab = AppTab.WORKBENCH,
-                recentInputs = (listOf(input) + state.recentInputs).take(25),
-                selectedInputId = input.id,
-                selectedArtworkKey = null,
+                selectedInputId = null,
                 rawBundle = bundle,
                 config = rule.config,
                 cleanTitle = extracted.cleanTitle,
                 cleanArtist = extracted.cleanArtist,
-                cleanAlbum = extracted.cleanAlbum,
                 matchedDelimiter = extracted.matchedDelimiter,
                 regexError = extracted.regexError,
+                artistRegexError = extracted.artistRegexError,
+                titleRegexError = extracted.titleRegexError,
                 activeRuleName = rule.name
             )
         }
@@ -563,13 +459,6 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         sourceKind: InputSourceKind,
         allowAutoRepost: Boolean
     ) {
-        val input = CapturedTrackInput(
-            id = UUID.randomUUID().toString(),
-            metadata = bundle,
-            timestampMs = System.currentTimeMillis(),
-            sourceKind = sourceKind
-        )
-
         val matchedRule = TrackExtractionEngine.findMatchingRule(bundle, _uiState.value.rules)
         val effectiveConfig = matchedRule?.config ?: _uiState.value.config
         val extracted = TrackExtractionEngine.extract(bundle, effectiveConfig)
@@ -577,16 +466,15 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { state ->
             state.copy(
                 activeTab = AppTab.WORKBENCH,
-                recentInputs = (listOf(input) + state.recentInputs).take(25),
-                selectedInputId = input.id,
-                selectedArtworkKey = null,
+                selectedInputId = null,
                 rawBundle = bundle,
                 config = effectiveConfig,
                 cleanTitle = extracted.cleanTitle,
                 cleanArtist = extracted.cleanArtist,
-                cleanAlbum = extracted.cleanAlbum,
                 matchedDelimiter = extracted.matchedDelimiter,
                 regexError = extracted.regexError,
+                artistRegexError = extracted.artistRegexError,
+                titleRegexError = extracted.titleRegexError,
                 activeRuleName = matchedRule?.name
             )
         }
@@ -596,9 +484,7 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
                 repostTrack(
                     title = extracted.cleanTitle,
                     artist = extracted.cleanArtist,
-                    album = extracted.cleanAlbum,
-                    sourceApp = bundle.sourceLabel.ifBlank { sourceKind.badge },
-                    artworkKey = null
+                    sourceApp = bundle.sourceLabel.ifBlank { sourceKind.badge }
                 )
             }
         }
@@ -607,20 +493,17 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
     private fun applyBundleToState(
         state: MainUiState,
         bundle: RawMetadataBundle,
-        selectedInputId: String?,
-        artworkKey: String?
+        selectedInputId: String?
     ): MainUiState {
         val matchedRule = TrackExtractionEngine.findMatchingRule(bundle, state.rules)
         val effectiveConfig = matchedRule?.config ?: state.config
         val extracted = TrackExtractionEngine.extract(bundle, effectiveConfig)
         return state.copy(
             selectedInputId = selectedInputId,
-            selectedArtworkKey = artworkKey,
             rawBundle = bundle,
             config = effectiveConfig,
             cleanTitle = extracted.cleanTitle,
             cleanArtist = extracted.cleanArtist,
-            cleanAlbum = extracted.cleanAlbum,
             matchedDelimiter = extracted.matchedDelimiter,
             regexError = extracted.regexError,
             artistRegexError = extracted.artistRegexError,
@@ -634,7 +517,6 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         return state.copy(
             cleanTitle = extracted.cleanTitle,
             cleanArtist = extracted.cleanArtist,
-            cleanAlbum = extracted.cleanAlbum,
             matchedDelimiter = extracted.matchedDelimiter,
             regexError = extracted.regexError,
             artistRegexError = extracted.artistRegexError,
@@ -645,17 +527,13 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
     private fun repostTrack(
         title: String,
         artist: String,
-        album: String,
-        sourceApp: String,
-        artworkKey: String?
+        sourceApp: String
     ) {
         MediaRepostService.startOrUpdate(
             context = getApplication(),
             title = title,
             artist = artist,
-            album = album,
-            sourceApp = sourceApp,
-            artworkKey = artworkKey
+            sourceApp = sourceApp
         )
 
         viewModelScope.launch {
@@ -665,8 +543,7 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
                     timestampMs = System.currentTimeMillis(),
                     sourceApp = sourceApp,
                     cleanArtist = artist,
-                    cleanTitle = title,
-                    cleanAlbum = album
+                    cleanTitle = title
                 )
             )
         }

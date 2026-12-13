@@ -242,15 +242,6 @@ private fun HistoryEntryCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (entry.cleanAlbum.isNotBlank()) {
-                    Text(
-                        text = entry.cleanAlbum,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
 
             Row(

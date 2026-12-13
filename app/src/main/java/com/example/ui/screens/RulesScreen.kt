@@ -449,13 +449,6 @@ private fun StationRuleCard(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.secondary
                             )
-                            if (liveResult.cleanAlbum.isNotBlank()) {
-                                Text(
-                                    text = "Album: ${liveResult.cleanAlbum}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
                             if (liveResult.regexError != null) {
                                 Text(
                                     text = liveResult.regexError,
@@ -722,12 +715,6 @@ private fun RuleEditorDialog(
                     onCheckedChange = { config = config.copy(stripBracketedTags = it) },
                     testTag = "dialog_strip_tags"
                 )
-                ToggleSwitchRow(
-                    title = "Move station name to Album",
-                    checked = config.moveStationToAlbum,
-                    onCheckedChange = { config = config.copy(moveStationToAlbum = it) },
-                    testTag = "dialog_move_album"
-                )
 
                 OutlinedTextField(
                     value = sampleText,
@@ -749,13 +736,6 @@ private fun RuleEditorDialog(
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold
                         )
-                        if (previewResult.cleanAlbum.isNotBlank()) {
-                            Text(
-                                text = "Album: ${previewResult.cleanAlbum}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                     }
                 }
             }

@@ -62,18 +62,10 @@ object TrackExtractionEngine {
 
         val cleanArtist = cleanText(artistExtracted, config)
         val cleanTitle = cleanText(titleExtracted, config)
-        val cleanAlbum = resolveAlbum(
-            bundle = bundle,
-            config = config,
-            cleanTitle = cleanTitle,
-            cleanArtist = cleanArtist,
-            usedFields = setOf(config.artistField, config.titleField)
-        )
 
         return ExtractionResult(
             cleanTitle = cleanTitle,
             cleanArtist = cleanArtist,
-            cleanAlbum = cleanAlbum,
             matchedDelimiter = "Field + Regex",
             artistRegexError = artistErr,
             titleRegexError = titleErr
@@ -133,8 +125,7 @@ object TrackExtractionEngine {
             val fallbackArtist = cleanText(bundle.rawText, config)
             return ExtractionResult(
                 cleanTitle = fallbackTitle,
-                cleanArtist = fallbackArtist,
-                cleanAlbum = resolveAlbum(bundle, config, fallbackTitle, fallbackArtist, setOf(config.sourceField))
+                cleanArtist = fallbackArtist
             )
         }
 
@@ -215,12 +206,10 @@ object TrackExtractionEngine {
 
         val cleanArtist = cleanText(rawArtist, config)
         val cleanTitle = cleanText(rawTitle, config)
-        val cleanAlbum = resolveAlbum(bundle, config, cleanTitle, cleanArtist, setOf(config.sourceField))
 
         return ExtractionResult(
             cleanTitle = cleanTitle,
             cleanArtist = cleanArtist,
-            cleanAlbum = cleanAlbum,
             matchedDelimiter = matchedDelimiter,
             regexError = regexError
         )
@@ -274,36 +263,6 @@ object TrackExtractionEngine {
 
     private fun stripNowPlayingPrefix(value: String): String {
         return value.replace(NOW_PLAYING_PREFIX_REGEX, "").trim()
-    }
-
-    private fun resolveAlbum(
-        bundle: RawMetadataBundle,
-        config: ExtractionConfig,
-        cleanTitle: String,
-        cleanArtist: String,
-        usedFields: Set<MetadataField>
-    ): String {
-        if (!config.moveStationToAlbum) return ""
-
-        val candidates = buildList {
-            if (bundle.sourceLabel.isNotBlank()) add(bundle.sourceLabel.trim())
-            if (MetadataField.TITLE !in usedFields && bundle.rawTitle.isNotBlank()) {
-                add(bundle.rawTitle.trim())
-            }
-            if (MetadataField.SUB_TEXT !in usedFields && bundle.rawSubText.isNotBlank()) {
-                add(bundle.rawSubText.trim())
-            }
-            if (MetadataField.INFO_TEXT !in usedFields && bundle.rawInfoText.isNotBlank()) {
-                add(bundle.rawInfoText.trim())
-            }
-        }
-
-        return candidates.firstOrNull { candidate ->
-            val trimmed = candidate.trim()
-            trimmed.isNotBlank() &&
-                !trimmed.equals(cleanTitle, ignoreCase = true) &&
-                !trimmed.equals(cleanArtist, ignoreCase = true)
-        } ?: ""
     }
 
     private data class SplitMatch(

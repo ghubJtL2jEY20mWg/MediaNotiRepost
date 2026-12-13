@@ -11,7 +11,7 @@
 
     <string name="status_on_air">ON AIR</string>
     <string name="status_standby">STANDBY</string>
-    <string name="status_broadcasting_to_airlyrics">Broadcasting clean MediaSession for AirLyrics</string>
+    <string name="status_broadcasting_to_airlyrics">Re-broadcasting clean MediaSession</string>
     <string name="status_ready_hint">Share from any radio app, paste track text, or enter fields below</string>
 
     <string name="btn_paste_clipboard">Paste Clipboard</string>
@@ -39,7 +39,6 @@
     <string name="label_raw_bigtext">Raw BigText</string>
     <string name="label_clean_title">Clean Song Title</string>
     <string name="label_clean_artist">Clean Artist</string>
-    <string name="label_clean_album">Album / Station</string>
 
     <string name="notification_listener_label">MediaNotiRepost Listener</string>
     <string name="section_listener">Notification Listener &amp; Auto-Repost</string>
@@ -49,7 +48,6 @@
     <string name="toggle_auto_repost_subtitle">Automatically read incoming radio notifications and repost clean MediaSession metadata</string>
     <string name="toggle_strip_prefix">Strip \"Now Playing:\" prefixes</string>
     <string name="toggle_strip_tags">Strip [LIVE] / [FM] / (Radio Edit) tags</string>
-    <string name="toggle_station_to_album">Move original station name to Album</string>
 
     <string name="permission_banner_title">Notification Permission Required</string>
     <string name="permission_banner_body">Allow notifications so MediaNotiRepost can post an active MediaStyle session for AirLyrics.</string>

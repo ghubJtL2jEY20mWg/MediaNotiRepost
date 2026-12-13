@@ -25,14 +25,14 @@ import com.example.R
 class MediaRepostService : Service() {
 
     private var mediaSession: MediaSessionCompat? = null
-    private var defaultArtwork: Bitmap? = null
+    private var appIconBitmap: Bitmap? = null
+    private var lastTitle: String? = null
+    private var lastArtist: String? = null
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        defaultArtwork = runCatching {
-            BitmapFactory.decodeResource(resources, R.drawable.ic_app_foreground_1797123262203)
-        }.getOrNull()
+        appIconBitmap = decodeCompactAppIcon()
 
         mediaSession = MediaSessionCompat(this, "MediaNotiRepostSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
@@ -57,9 +57,7 @@ class MediaRepostService : Service() {
             ACTION_UPDATE_MEDIA, null -> {
                 val title = intent?.getStringExtra(EXTRA_TITLE).orEmpty().trim()
                 val artist = intent?.getStringExtra(EXTRA_ARTIST).orEmpty().trim()
-                val album = intent?.getStringExtra(EXTRA_ALBUM).orEmpty().trim()
                 val sourceApp = intent?.getStringExtra(EXTRA_SOURCE_APP).orEmpty().trim()
-                val artworkKey = intent?.getStringExtra(EXTRA_ARTWORK_KEY)
 
                 if (title.isBlank() && artist.isBlank()) {
                     stopBroadcasting()
@@ -68,10 +66,21 @@ class MediaRepostService : Service() {
 
                 val safeTitle = title.ifBlank { getString(R.string.notification_default_station) }
                 val safeArtist = artist.ifBlank { sourceApp.ifBlank { getString(R.string.app_name) } }
-                val artworkBitmap = ArtworkCache.get(artworkKey) ?: defaultArtwork
 
-                updateMediaSession(safeTitle, safeArtist, album, artworkBitmap)
-                val notification = buildMediaNotification(safeTitle, safeArtist, album, artworkBitmap)
+                if (
+                    MediaRepostStateHolder.state.value.isActive &&
+                    safeTitle == lastTitle &&
+                    safeArtist == lastArtist
+                ) {
+                    return START_STICKY
+                }
+
+                lastTitle = safeTitle
+                lastArtist = safeArtist
+
+                val icon = appIconBitmap ?: decodeCompactAppIcon().also { appIconBitmap = it }
+                updateMediaSession(safeTitle, safeArtist, icon)
+                val notification = buildMediaNotification(safeTitle, safeArtist, icon)
 
                 val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
@@ -83,20 +92,25 @@ class MediaRepostService : Service() {
                 MediaRepostStateHolder.setActive(
                     title = safeTitle,
                     artist = safeArtist,
-                    album = album,
-                    sourceApp = sourceApp,
-                    artworkKey = artworkKey
+                    sourceApp = sourceApp
                 )
             }
         }
         return START_STICKY
     }
 
+    private fun decodeCompactAppIcon(): Bitmap? = runCatching {
+        val options = BitmapFactory.Options().apply {
+            inScaled = false
+            inSampleSize = 8 // 1024px -> 128x128px (~64 KB instead of multi-MB upscaled bitmap)
+        }
+        BitmapFactory.decodeResource(resources, R.drawable.ic_app_foreground_1797123262203, options)
+    }.getOrNull()
+
     private fun updateMediaSession(
         title: String,
         artist: String,
-        album: String,
-        artwork: Bitmap?
+        icon: Bitmap?
     ) {
         val session = mediaSession ?: return
         val metadataBuilder = MediaMetadataCompat.Builder()
@@ -106,12 +120,8 @@ class MediaRepostService : Service() {
             .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, artist)
             .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, -1L)
 
-        if (album.isNotBlank()) {
-            metadataBuilder.putString(MediaMetadataCompat.METADATA_KEY_ALBUM, album)
-        }
-        artwork?.let { art ->
+        icon?.let { art ->
             metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art)
-            metadataBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, art)
         }
 
         session.setMetadata(metadataBuilder.build())
@@ -131,8 +141,7 @@ class MediaRepostService : Service() {
     private fun buildMediaNotification(
         title: String,
         artist: String,
-        album: String,
-        artwork: Bitmap?
+        icon: Bitmap?
     ): Notification {
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -164,8 +173,7 @@ class MediaRepostService : Service() {
             .setSmallIcon(R.drawable.ic_radio_broadcast)
             .setContentTitle(title)
             .setContentText(artist)
-            .setSubText(album.ifBlank { null })
-            .setLargeIcon(artwork)
+            .setLargeIcon(icon)
             .setContentIntent(openAppPendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -185,6 +193,8 @@ class MediaRepostService : Service() {
     }
 
     private fun stopBroadcasting() {
+        lastTitle = null
+        lastArtist = null
         mediaSession?.let { session ->
             session.setPlaybackState(
                 PlaybackStateCompat.Builder()
@@ -199,11 +209,15 @@ class MediaRepostService : Service() {
     }
 
     override fun onDestroy() {
+        lastTitle = null
+        lastArtist = null
         mediaSession?.let { session ->
             session.isActive = false
             session.release()
         }
         mediaSession = null
+        appIconBitmap?.recycle()
+        appIconBitmap = null
         MediaRepostStateHolder.setStopped()
         super.onDestroy()
     }
@@ -235,27 +249,19 @@ class MediaRepostService : Service() {
 
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_ARTIST = "extra_artist"
-        const val EXTRA_ALBUM = "extra_album"
         const val EXTRA_SOURCE_APP = "extra_source_app"
-        const val EXTRA_ARTWORK_KEY = "extra_artwork_key"
 
         fun startOrUpdate(
             context: Context,
             title: String,
             artist: String,
-            album: String,
-            sourceApp: String,
-            artworkKey: String? = null
+            sourceApp: String
         ) {
             val intent = Intent(context, MediaRepostService::class.java).apply {
                 action = ACTION_UPDATE_MEDIA
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_ARTIST, artist)
-                putExtra(EXTRA_ALBUM, album)
                 putExtra(EXTRA_SOURCE_APP, sourceApp)
-                if (!artworkKey.isNullOrBlank()) {
-                    putExtra(EXTRA_ARTWORK_KEY, artworkKey)
-                }
             }
             ContextCompat.startForegroundService(context, intent)
         }

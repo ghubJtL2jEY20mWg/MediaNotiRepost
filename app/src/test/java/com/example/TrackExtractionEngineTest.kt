@@ -24,7 +24,6 @@ class TrackExtractionEngineTest {
         val result = TrackExtractionEngine.extract(bundle, ExtractionConfig())
         assertEquals("Khruangbin", result.cleanArtist)
         assertEquals("Time (You and I)", result.cleanTitle)
-        assertEquals("KEXP 90.3 FM", result.cleanAlbum)
     }
 
     @Test
@@ -43,7 +42,6 @@ class TrackExtractionEngineTest {
         val result = TrackExtractionEngine.extract(bundle, config)
         assertEquals("M83", result.cleanArtist)
         assertEquals("Midnight City", result.cleanTitle)
-        assertEquals("BBC Sounds", result.cleanAlbum)
     }
 
     @Test
@@ -58,7 +56,6 @@ class TrackExtractionEngineTest {
         val result = TrackExtractionEngine.extract(bundle, config)
         assertEquals("Daft Punk", result.cleanArtist)
         assertEquals("Instant Crush", result.cleanTitle)
-        assertEquals("Radio Garden", result.cleanAlbum)
     }
 
     @Test
@@ -117,7 +114,6 @@ class TrackExtractionEngineTest {
         val result = TrackExtractionEngine.extract(bundle, config)
         assertEquals("Unleash the Archers", result.cleanArtist)
         assertEquals("The Matriarch", result.cleanTitle)
-        assertEquals("com.ounben.amaradio", result.cleanAlbum)
     }
 
     @Test

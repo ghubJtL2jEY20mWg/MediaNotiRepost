@@ -12,18 +12,14 @@ object MediaRepostStateHolder {
     fun setActive(
         title: String,
         artist: String,
-        album: String,
-        sourceApp: String,
-        artworkKey: String? = null
+        sourceApp: String
     ) {
         _state.value = RepostBroadcastState(
             isActive = true,
             title = title,
             artist = artist,
-            album = album,
             sourceApp = sourceApp,
-            updatedAtMs = System.currentTimeMillis(),
-            artworkKey = artworkKey
+            updatedAtMs = System.currentTimeMillis()
         )
     }
 
