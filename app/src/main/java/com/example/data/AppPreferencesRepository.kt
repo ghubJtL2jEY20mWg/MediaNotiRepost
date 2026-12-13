@@ -16,6 +16,7 @@ import com.example.model.RepostHistoryEntry
 import com.example.model.SplitMethod
 import com.example.model.StationRule
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
@@ -38,19 +39,23 @@ class AppPreferencesRepository(private val context: Context) {
         val AUTO_REPOST_INTAKE = booleanPreferencesKey("auto_repost_intake")
     }
 
-    val rulesFlow: Flow<List<StationRule>> = context.appDataStore.data.map { prefs ->
-        val rawJson = prefs[Keys.RULES_JSON]
-        if (rawJson.isNullOrBlank()) emptyList() else parseRules(rawJson)
-    }
+    val rulesFlow: Flow<List<StationRule>> = context.appDataStore.data
+        .map { prefs -> prefs[Keys.RULES_JSON] }
+        .distinctUntilChanged()
+        .map { rawJson ->
+            if (rawJson.isNullOrBlank()) emptyList() else parseRules(rawJson)
+        }
 
-    val historyFlow: Flow<List<RepostHistoryEntry>> = context.appDataStore.data.map { prefs ->
-        val rawJson = prefs[Keys.HISTORY_JSON]
-        if (rawJson.isNullOrBlank()) emptyList() else parseHistory(rawJson)
-    }
+    val historyFlow: Flow<List<RepostHistoryEntry>> = context.appDataStore.data
+        .map { prefs -> prefs[Keys.HISTORY_JSON] }
+        .distinctUntilChanged()
+        .map { rawJson ->
+            if (rawJson.isNullOrBlank()) emptyList() else parseHistory(rawJson)
+        }
 
-    val autoRepostOnIntakeFlow: Flow<Boolean> = context.appDataStore.data.map { prefs ->
-        prefs[Keys.AUTO_REPOST_INTAKE] ?: true
-    }
+    val autoRepostOnIntakeFlow: Flow<Boolean> = context.appDataStore.data
+        .map { prefs -> prefs[Keys.AUTO_REPOST_INTAKE] ?: true }
+        .distinctUntilChanged()
 
     suspend fun saveRules(rules: List<StationRule>) {
         context.appDataStore.edit { prefs ->

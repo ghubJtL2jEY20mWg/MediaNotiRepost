@@ -60,26 +60,20 @@ class MediaNotificationListenerService : NotificationListenerService() {
             initialPrefsLoaded.complete(Unit)
 
             launch {
-                var firstEmission = true
                 repository.rulesFlow.collect { rules ->
+                    if (rules == cachedRules) return@collect
                     cachedRules = rules
-                    if (firstEmission) {
-                        firstEmission = false
-                    } else {
-                        lastAutoRepostSignature = null
-                        if (isListenerBound && cachedAutoRepost) {
-                            scanActiveNotifications(triggerAutoRepost = true)
-                        }
+                    lastAutoRepostSignature = null
+                    if (isListenerBound && cachedAutoRepost) {
+                        scanActiveNotifications(triggerAutoRepost = true)
                     }
                 }
             }
             launch {
-                var firstEmission = true
                 repository.autoRepostOnIntakeFlow.collect { enabled ->
+                    if (enabled == cachedAutoRepost) return@collect
                     cachedAutoRepost = enabled
-                    if (firstEmission) {
-                        firstEmission = false
-                    } else if (enabled && isListenerBound) {
+                    if (enabled && isListenerBound) {
                         lastAutoRepostSignature = null
                         scanActiveNotifications(triggerAutoRepost = true)
                     }
@@ -130,7 +124,7 @@ class MediaNotificationListenerService : NotificationListenerService() {
 
     fun scanActiveNotifications(triggerAutoRepost: Boolean): Int {
         val seenPackages = HashSet<String>()
-        var count = 0
+        val discovered = ArrayList<CapturedTrackInput>()
         var bestCandidate: CapturedTrackInput? = null
         var bestIsPlaying = false
 
@@ -139,7 +133,7 @@ class MediaNotificationListenerService : NotificationListenerService() {
             if (sbn == null || sbn.packageName == packageName) continue
             val captured = extractMediaNotification(sbn) ?: continue
             seenPackages.add(sbn.packageName)
-            NotificationListenerBridge.onMediaNotificationCaptured(captured)
+            discovered.add(captured)
 
             val playing = isNotificationPlaying(sbn.notification)
             if (
@@ -150,7 +144,6 @@ class MediaNotificationListenerService : NotificationListenerService() {
                 bestCandidate = captured
                 bestIsPlaying = playing
             }
-            count++
         }
 
         // Fallback: check active MediaSessions (catches Android 13+ Quick Settings media cards
@@ -167,7 +160,7 @@ class MediaNotificationListenerService : NotificationListenerService() {
             if (state == PlaybackState.STATE_STOPPED || state == PlaybackState.STATE_NONE) continue
             val captured = extractFromMediaController(controller) ?: continue
             seenPackages.add(pkg)
-            NotificationListenerBridge.onMediaNotificationCaptured(captured)
+            discovered.add(captured)
 
             val playing = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
             if (
@@ -178,7 +171,10 @@ class MediaNotificationListenerService : NotificationListenerService() {
                 bestCandidate = captured
                 bestIsPlaying = playing
             }
-            count++
+        }
+
+        if (discovered.isNotEmpty()) {
+            NotificationListenerBridge.onMediaNotificationsBatch(discovered)
         }
 
         if (triggerAutoRepost && bestCandidate != null) {
@@ -192,7 +188,7 @@ class MediaNotificationListenerService : NotificationListenerService() {
                 }
             }
         }
-        return count
+        return discovered.size
     }
 
     private fun isNotificationPlaying(notification: Notification?): Boolean {

@@ -51,10 +51,35 @@ object NotificationListenerBridge {
     }
 
     fun onMediaNotificationCaptured(input: CapturedTrackInput) {
-        val appKey = input.appKey()
+        onMediaNotificationsBatch(listOf(input))
+    }
+
+    fun onMediaNotificationsBatch(inputs: List<CapturedTrackInput>) {
+        if (inputs.isEmpty()) return
         _capturedNotifications.update { current ->
-            val filtered = current.filterNot { it.appKey() == appKey }
-            (listOf(input) + filtered).take(MAX_CAPTURED_ITEMS)
+            val mutable = current.toMutableList()
+            var changed = false
+
+            for (input in inputs) {
+                val appKey = input.appKey()
+                val existingIndex = mutable.indexOfFirst { it.appKey() == appKey }
+                if (existingIndex >= 0) {
+                    val existing = mutable[existingIndex]
+                    if (existing.metadata != input.metadata) {
+                        mutable[existingIndex] = input
+                        changed = true
+                    }
+                } else {
+                    mutable.add(0, input)
+                    changed = true
+                }
+            }
+
+            if (!changed) {
+                current
+            } else {
+                mutable.take(MAX_CAPTURED_ITEMS)
+            }
         }
     }
 

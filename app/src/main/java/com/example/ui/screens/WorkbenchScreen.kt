@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -319,19 +320,21 @@ fun WorkbenchScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             state.capturedNotifications.forEach { item ->
-                                FilterChip(
-                                    selected = item.id == state.selectedInputId,
-                                    onClick = { onSelectRecentInput(item) },
-                                    label = {
-                                        Text(
-                                            text = item.displayName,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.widthIn(max = 220.dp)
-                                        )
-                                    },
-                                    modifier = Modifier.testTag("recent_input_chip_${item.id}")
-                                )
+                                key(item.id) {
+                                    FilterChip(
+                                        selected = item.id == state.selectedInputId,
+                                        onClick = { onSelectRecentInput(item) },
+                                        label = {
+                                            Text(
+                                                text = item.displayName,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.widthIn(max = 220.dp)
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("recent_input_chip_${item.id}")
+                                    )
+                                }
                             }
                         }
                     }
