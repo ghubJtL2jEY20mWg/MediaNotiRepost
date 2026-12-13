@@ -201,7 +201,6 @@ fun MainScreen(
                             state = state,
                             hasNotificationPermission = hasNotificationPermission,
                             onRequestNotificationPermission = requestNotificationPermission,
-                            onReadActiveNotifications = viewModel::readActiveNotifications,
                             onOpenNotificationListenerSettings = {
                                 val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -209,21 +208,15 @@ fun MainScreen(
                                 runCatching { context.startActivity(intent) }
                             },
                             onSelectRecentInput = viewModel::selectRecentInput,
-                            onSourceLabelChange = viewModel::updateSourceLabel,
-                            onRawFieldChange = viewModel::updateRawField,
                             onConfigChange = viewModel::updateConfig,
-                            onSwapArtistTitle = viewModel::swapCleanArtistAndTitle,
-                            onCleanTitleChange = viewModel::updateCleanTitle,
-                            onCleanArtistChange = viewModel::updateCleanArtist,
-                            onAutoRepostToggle = viewModel::setAutoRepostOnIntake,
                             onSaveRule = viewModel::saveCurrentWorkbenchAsRule,
-                            onRepostNow = {
+                            onStartBroadcasting = {
                                 if (!hasNotificationPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     requestNotificationPermission()
                                 }
-                                viewModel.repostCurrentTrack()
+                                viewModel.startBroadcasting()
                             },
-                            onStopRepost = viewModel::stopRepost
+                            onStopBroadcasting = viewModel::stopBroadcasting
                         )
 
                         AppTab.RULES -> RulesScreen(

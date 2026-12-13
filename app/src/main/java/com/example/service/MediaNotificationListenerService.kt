@@ -320,7 +320,13 @@ class MediaNotificationListenerService : NotificationListenerService() {
         if (cleanTitle.isBlank() && cleanArtist.isBlank()) return
 
         val signature = "$cleanTitle|$cleanArtist"
-        if (signature == lastAutoRepostSignature && MediaRepostStateHolder.state.value.isActive) {
+        val activeState = MediaRepostStateHolder.state.value
+        if (
+            activeState.isActive &&
+            (signature == lastAutoRepostSignature ||
+                (activeState.title == cleanTitle && activeState.artist == cleanArtist))
+        ) {
+            lastAutoRepostSignature = signature
             return
         }
         lastAutoRepostSignature = signature

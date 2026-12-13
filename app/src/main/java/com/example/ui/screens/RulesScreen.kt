@@ -73,7 +73,7 @@ import com.example.model.RawMetadataBundle
 import com.example.model.SplitMethod
 import com.example.model.StationRule
 import com.example.ui.components.ToggleSwitchRow
-import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.RobotoFontFamily
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -430,7 +430,7 @@ private fun StationRuleCard(
                             value = testInputText,
                             onValueChange = { testInputText = it },
                             label = { Text("Live Test (${rule.config.sourceField.displayLabel})") },
-                            textStyle = TextStyle(fontFamily = MonoFontFamily, fontSize = 12.sp),
+                            textStyle = TextStyle(fontFamily = RobotoFontFamily, fontSize = 12.sp),
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -561,7 +561,7 @@ private fun RuleEditorDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 OutlinedTextField(
                     value = name,
@@ -597,14 +597,15 @@ private fun RuleEditorDialog(
                 if (config.mode == ExtractionMode.EASY_SPLIT) {
                     Text("Source Field", style = MaterialTheme.typography.labelMedium)
                     Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        MetadataField.entries.forEach { field ->
+                        MetadataField.activeFields.forEach { field ->
                             FilterChip(
                                 selected = config.sourceField == field,
                                 onClick = { config = config.copy(sourceField = field) },
-                                label = { Text(field.displayLabel.removePrefix("Raw ")) }
+                                label = { Text(field.displayLabel.removePrefix("Raw ")) },
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -658,14 +659,15 @@ private fun RuleEditorDialog(
                 } else {
                     Text("Artist Source Field", style = MaterialTheme.typography.labelMedium)
                     Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        MetadataField.entries.forEach { field ->
+                        MetadataField.activeFields.forEach { field ->
                             FilterChip(
                                 selected = config.artistField == field,
                                 onClick = { config = config.copy(artistField = field) },
-                                label = { Text(field.displayLabel.removePrefix("Raw ")) }
+                                label = { Text(field.displayLabel.removePrefix("Raw ")) },
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -675,20 +677,21 @@ private fun RuleEditorDialog(
                         label = { Text("Artist RegexExtract (optional)") },
                         singleLine = true,
                         isError = previewResult.artistRegexError != null,
-                        textStyle = TextStyle(fontFamily = MonoFontFamily, fontSize = 12.sp),
+                        textStyle = TextStyle(fontFamily = RobotoFontFamily, fontSize = 12.sp),
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     Text("Title Source Field", style = MaterialTheme.typography.labelMedium)
                     Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        MetadataField.entries.forEach { field ->
+                        MetadataField.activeFields.forEach { field ->
                             FilterChip(
                                 selected = config.titleField == field,
                                 onClick = { config = config.copy(titleField = field) },
-                                label = { Text(field.displayLabel.removePrefix("Raw ")) }
+                                label = { Text(field.displayLabel.removePrefix("Raw ")) },
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -698,7 +701,7 @@ private fun RuleEditorDialog(
                         label = { Text("Title RegexExtract (optional)") },
                         singleLine = true,
                         isError = previewResult.titleRegexError != null,
-                        textStyle = TextStyle(fontFamily = MonoFontFamily, fontSize = 12.sp),
+                        textStyle = TextStyle(fontFamily = RobotoFontFamily, fontSize = 12.sp),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -720,7 +723,7 @@ private fun RuleEditorDialog(
                     value = sampleText,
                     onValueChange = { sampleText = it },
                     label = { Text("Live Preview Input") },
-                    textStyle = TextStyle(fontFamily = MonoFontFamily, fontSize = 12.sp),
+                    textStyle = TextStyle(fontFamily = RobotoFontFamily, fontSize = 12.sp),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

@@ -5,7 +5,11 @@ enum class MetadataField(val displayLabel: String) {
     TEXT("Raw Artist / Text"),
     SUB_TEXT("Raw SubText"),
     INFO_TEXT("Raw InfoText"),
-    BIG_TEXT("Raw BigText")
+    BIG_TEXT("Raw BigText");
+
+    companion object {
+        val activeFields: List<MetadataField> = listOf(TITLE, TEXT)
+    }
 }
 
 enum class ExtractionMode(val displayLabel: String) {

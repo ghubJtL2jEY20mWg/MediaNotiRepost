@@ -21,7 +21,7 @@
     <string name="btn_use_title">Use as Title</string>
     <string name="btn_swap_artist_title">Swap Artist &amp; Title</string>
     <string name="btn_save_rule">Save Rule</string>
-    <string name="btn_repost_now">Repost / Update</string>
+    <string name="btn_start_repost">Start</string>
     <string name="btn_stop_repost">Stop</string>
     <string name="btn_repost_again">Repost Again</string>
     <string name="btn_grant_notif_permission">Enable Notifications</string>
@@ -29,7 +29,7 @@
     <string name="section_intake">Track Intake</string>
     <string name="section_raw_fields">Raw Metadata Fields</string>
     <string name="section_extraction">Extraction Controls</string>
-    <string name="section_clean_output">Clean Broadcast Output</string>
+    <string name="section_clean_output">Listener &amp; Notification</string>
 
     <string name="label_source_station">Station / Source App</string>
     <string name="label_raw_title">Raw Title</string>
@@ -44,8 +44,6 @@
     <string name="section_listener">Notification Listener &amp; Auto-Repost</string>
     <string name="btn_read_active_notifications">Read Active</string>
     <string name="btn_notification_access_settings">Listener Access</string>
-    <string name="toggle_auto_repost_intake">Background Auto-Repost</string>
-    <string name="toggle_auto_repost_subtitle">Automatically read incoming radio notifications and repost clean MediaSession metadata</string>
     <string name="toggle_strip_prefix">Strip \"Now Playing:\" prefixes</string>
     <string name="toggle_strip_tags">Strip [LIVE] / [FM] / (Radio Edit) tags</string>
 

@@ -206,6 +206,7 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { state ->
             applyBundleToState(state, input.metadata, input.id)
         }
+        syncActiveBroadcastIfNeeded()
     }
 
     fun updateRawField(field: MetadataField, value: String) {
@@ -233,6 +234,7 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
             val updated = transform(state.config)
             applyExtraction(state.copy(config = updated))
         }
+        syncActiveBroadcastIfNeeded()
     }
 
     fun swapCleanArtistAndTitle() {
@@ -261,6 +263,7 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             )
         }
+        syncActiveBroadcastIfNeeded()
     }
 
     fun updateCleanTitle(value: String) {
@@ -277,22 +280,40 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun repostCurrentTrack() {
+    fun startBroadcasting() {
+        _uiState.update { it.copy(autoRepostOnIntake = true) }
+        viewModelScope.launch {
+            repository.setAutoRepostOnIntake(true)
+        }
+
         val state = _uiState.value
         val title = state.cleanTitle.trim()
         val artist = state.cleanArtist.trim()
-        val sourceApp = state.rawBundle.sourceLabel.trim().ifBlank { "Manual" }
+        val sourceApp = state.rawBundle.sourceLabel.trim().ifBlank { "Radio" }
 
-        if (title.isBlank() && artist.isBlank()) {
-            emitMessage("Enter a song title or artist before reposting")
-            return
+        if (title.isNotBlank() || artist.isNotBlank()) {
+            repostTrack(
+                title = title,
+                artist = artist,
+                sourceApp = sourceApp
+            )
+        } else {
+            NotificationListenerBridge.requestActiveNotificationsScan()
+            emitMessage("Started auto-repost")
         }
+    }
 
-        repostTrack(
-            title = title,
-            artist = artist,
-            sourceApp = sourceApp
-        )
+    fun stopBroadcasting() {
+        _uiState.update { it.copy(autoRepostOnIntake = false) }
+        viewModelScope.launch {
+            repository.setAutoRepostOnIntake(false)
+        }
+        MediaRepostService.stop(getApplication())
+        emitMessage("Stopped clean media broadcast")
+    }
+
+    fun repostCurrentTrack() {
+        startBroadcasting()
     }
 
     fun repostFromHistory(entry: RepostHistoryEntry) {
@@ -311,8 +332,23 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun stopRepost() {
-        MediaRepostService.stop(getApplication())
-        emitMessage("Stopped clean media broadcast")
+        stopBroadcasting()
+    }
+
+    private fun syncActiveBroadcastIfNeeded() {
+        val state = _uiState.value
+        if (!state.broadcastState.isActive) return
+        val title = state.cleanTitle.trim()
+        val artist = state.cleanArtist.trim()
+        if (title.isBlank() && artist.isBlank()) return
+        if (title == state.broadcastState.title && artist == state.broadcastState.artist) return
+        val sourceApp = state.rawBundle.sourceLabel.trim().ifBlank { "Radio" }
+        MediaRepostService.startOrUpdate(
+            context = getApplication(),
+            title = title,
+            artist = artist,
+            sourceApp = sourceApp
+        )
     }
 
     fun saveCurrentWorkbenchAsRule(ruleName: String, sourceFilter: String) {
