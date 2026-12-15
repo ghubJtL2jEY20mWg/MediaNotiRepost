@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
@@ -81,6 +82,7 @@ fun WorkbenchScreen(
     onSaveRule: (String, String) -> Unit,
     onStartBroadcasting: () -> Unit,
     onStopBroadcasting: () -> Unit,
+    onExitApp: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showSaveRuleDialog by remember { mutableStateOf(false) }
@@ -213,14 +215,14 @@ fun WorkbenchScreen(
                     val isRunning = state.broadcastState.isActive || state.autoRepostOnIntake
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         OutlinedButton(
                             onClick = { showSaveRuleDialog = true },
                             shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(1.15f)
                                 .height(38.dp)
                                 .testTag("save_station_rule_button")
                         ) {
@@ -229,7 +231,7 @@ fun WorkbenchScreen(
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )
-                            Spacer(Modifier.width(5.dp))
+                            Spacer(Modifier.width(4.dp))
                             Text(
                                 text = stringResource(R.string.btn_save_rule),
                                 maxLines = 1,
@@ -242,13 +244,13 @@ fun WorkbenchScreen(
                             FilledTonalButton(
                                 onClick = onStopBroadcasting,
                                 shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.errorContainer,
                                     contentColor = MaterialTheme.colorScheme.onErrorContainer
                                 ),
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .weight(0.95f)
                                     .height(38.dp)
                                     .testTag("stop_media_button")
                             ) {
@@ -257,7 +259,7 @@ fun WorkbenchScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(Modifier.width(5.dp))
+                                Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = stringResource(R.string.btn_stop_repost),
                                     maxLines = 1,
@@ -270,9 +272,9 @@ fun WorkbenchScreen(
                             Button(
                                 onClick = onStartBroadcasting,
                                 shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .weight(0.95f)
                                     .height(38.dp)
                                     .testTag("repost_media_button")
                             ) {
@@ -281,7 +283,7 @@ fun WorkbenchScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(Modifier.width(5.dp))
+                                Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = stringResource(R.string.btn_start_repost),
                                     maxLines = 1,
@@ -290,6 +292,34 @@ fun WorkbenchScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                             }
+                        }
+
+                        OutlinedButton(
+                            onClick = onExitApp,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
+                            modifier = Modifier
+                                .weight(0.9f)
+                                .height(38.dp)
+                                .testTag("exit_app_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PowerSettingsNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.btn_exit_app),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
 
@@ -300,6 +330,7 @@ fun WorkbenchScreen(
                             title = stringResource(R.string.section_extraction),
                             icon = Icons.Rounded.Tune,
                             badge = when (state.config.mode) {
+                                ExtractionMode.OFF -> "Off"
                                 ExtractionMode.EASY_SPLIT -> state.matchedDelimiter?.let { "Split: $it" }
                                 ExtractionMode.FIELD_REGEX -> "Field + Regex"
                             }
@@ -316,6 +347,11 @@ fun WorkbenchScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             ExtractionMode.entries.forEach { mode ->
+                                val chipWeight = when (mode) {
+                                    ExtractionMode.OFF -> 0.58f
+                                    ExtractionMode.EASY_SPLIT -> 1.0f
+                                    ExtractionMode.FIELD_REGEX -> 1.48f
+                                }
                                 FilterChip(
                                     selected = state.config.mode == mode,
                                     onClick = { onConfigChange { it.copy(mode = mode) } },
@@ -323,11 +359,12 @@ fun WorkbenchScreen(
                                         Text(
                                             text = mode.displayLabel,
                                             maxLines = 1,
+                                            softWrap = false,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     },
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .weight(chipWeight)
                                         .testTag("extraction_mode_${mode.name.lowercase()}")
                                 )
                             }
@@ -443,7 +480,7 @@ fun WorkbenchScreen(
                                 }
                             }
                         }
-                    } else {
+                    } else if (state.config.mode == ExtractionMode.FIELD_REGEX) {
                         // Independent Field + RegexExtract Mode
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -546,25 +583,27 @@ fun WorkbenchScreen(
                         }
                     }
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                        if (state.config.mode != ExtractionMode.OFF) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
-                        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                            ToggleSwitchRow(
-                                title = stringResource(R.string.toggle_strip_prefix),
-                                checked = state.config.stripNowPlayingPrefix,
-                                onCheckedChange = { checked ->
-                                    onConfigChange { it.copy(stripNowPlayingPrefix = checked) }
-                                },
-                                testTag = "toggle_strip_prefix"
-                            )
-                            ToggleSwitchRow(
-                                title = stringResource(R.string.toggle_strip_tags),
-                                checked = state.config.stripBracketedTags,
-                                onCheckedChange = { checked ->
-                                    onConfigChange { it.copy(stripBracketedTags = checked) }
-                                },
-                                testTag = "toggle_strip_tags"
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                                ToggleSwitchRow(
+                                    title = stringResource(R.string.toggle_strip_prefix),
+                                    checked = state.config.stripNowPlayingPrefix,
+                                    onCheckedChange = { checked ->
+                                        onConfigChange { it.copy(stripNowPlayingPrefix = checked) }
+                                    },
+                                    testTag = "toggle_strip_prefix"
+                                )
+                                ToggleSwitchRow(
+                                    title = stringResource(R.string.toggle_strip_tags),
+                                    checked = state.config.stripBracketedTags,
+                                    onCheckedChange = { checked ->
+                                        onConfigChange { it.copy(stripBracketedTags = checked) }
+                                    },
+                                    testTag = "toggle_strip_tags"
+                                )
+                            }
                         }
                     }
                 }
@@ -687,6 +726,7 @@ private fun SaveStationRuleDialog(
 
 private fun activeRoleForField(field: MetadataField, config: ExtractionConfig): String? {
     return when (config.mode) {
+        ExtractionMode.OFF -> null
         ExtractionMode.EASY_SPLIT -> if (config.sourceField == field) "Split Source" else null
         ExtractionMode.FIELD_REGEX -> {
             val isArtist = config.artistField == field

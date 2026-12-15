@@ -96,12 +96,17 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         }
 
         viewModelScope.launch {
+            var lastObservedActivePkg: String? = null
             combine(
                 NotificationListenerBridge.isConnected,
-                NotificationListenerBridge.capturedNotifications
-            ) { connected, captured ->
-                connected to captured
-            }.collect { (connected, captured) ->
+                NotificationListenerBridge.capturedNotifications,
+                NotificationListenerBridge.activePackage
+            ) { connected, captured, activePkg ->
+                Triple(connected, captured, activePkg)
+            }.collect { (connected, captured, activePkg) ->
+                val activePkgChanged = activePkg != null && activePkg != lastObservedActivePkg
+                lastObservedActivePkg = activePkg
+
                 _uiState.update { current ->
                     val baseUpdated = current.copy(
                         isListenerConnected = connected,
@@ -109,17 +114,20 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
                         capturedNotifications = captured
                     )
 
-                    // Auto-populate workbench if it is currently empty and a notification was captured
-                    if (
-                        baseUpdated.rawBundle.rawTitle.isBlank() &&
-                        baseUpdated.rawBundle.rawText.isBlank() &&
-                        baseUpdated.rawBundle.rawSubText.isBlank() &&
-                        captured.isNotEmpty()
-                    ) {
-                        val first = captured.first()
-                        applyBundleToState(baseUpdated, first.metadata, first.id)
+                    if (captured.isEmpty()) {
+                        baseUpdated.copy(selectedInputId = null)
                     } else {
-                        baseUpdated
+                        val activeItem = activePkg?.let { pkg ->
+                            captured.firstOrNull { it.metadata.sourcePackage.equals(pkg, ignoreCase = true) }
+                        } ?: captured.first()
+                        val currentSelected = captured.firstOrNull { it.id == current.selectedInputId }
+
+                        when {
+                            activePkgChanged -> applyBundleToState(baseUpdated, activeItem.metadata, activeItem.id)
+                            currentSelected == null -> applyBundleToState(baseUpdated, activeItem.metadata, activeItem.id)
+                            currentSelected.metadata != current.rawBundle -> applyBundleToState(baseUpdated, currentSelected.metadata, currentSelected.id)
+                            else -> baseUpdated
+                        }
                     }
                 }
             }
@@ -131,6 +139,8 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         val connected = NotificationListenerBridge.isConnected.value
         if (granted && !connected) {
             NotificationListenerBridge.requestRebindIfNeeded(getApplication())
+        } else if (connected) {
+            NotificationListenerBridge.requestActiveNotificationsRefresh()
         }
         _uiState.update {
             it.copy(
@@ -203,6 +213,7 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun selectRecentInput(input: CapturedTrackInput) {
+        NotificationListenerBridge.setActivePackage(input.metadata.sourcePackage)
         _uiState.update { state ->
             applyBundleToState(state, input.metadata, input.id)
         }
@@ -240,6 +251,7 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
     fun swapCleanArtistAndTitle() {
         _uiState.update { state ->
             val updatedConfig = when (state.config.mode) {
+                ExtractionMode.OFF -> state.config
                 ExtractionMode.EASY_SPLIT -> state.config.copy(
                     fieldOrder = if (state.config.fieldOrder == FieldOrder.ARTIST_TITLE) {
                         FieldOrder.TITLE_ARTIST
@@ -312,6 +324,21 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         }
         MediaRepostService.stop(getApplication())
         emitMessage("Stopped clean media broadcast")
+    }
+
+    fun prepareForExit(onReadyToExit: () -> Unit) {
+        _uiState.update { it.copy(autoRepostOnIntake = false) }
+        val app = getApplication<Application>()
+        MediaRepostService.stop(app)
+        runCatching {
+            app.stopService(android.content.Intent(app, MediaRepostService::class.java))
+        }
+        NotificationListenerBridge.stopTrackingSourcePlayback()
+        NotificationListenerBridge.requestUnbind()
+        viewModelScope.launch {
+            runCatching { repository.setAutoRepostOnIntake(false) }
+            onReadyToExit()
+        }
     }
 
     fun repostCurrentTrack() {

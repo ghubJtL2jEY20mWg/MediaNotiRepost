@@ -13,6 +13,7 @@ enum class MetadataField(val displayLabel: String) {
 }
 
 enum class ExtractionMode(val displayLabel: String) {
+    OFF("Off"),
     EASY_SPLIT("Easy Split"),
     FIELD_REGEX("Field + RegexExtract")
 }

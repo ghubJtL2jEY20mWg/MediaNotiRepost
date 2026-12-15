@@ -208,4 +208,20 @@ class TrackExtractionEngineTest {
         )
         assertEquals("Pink Floyd - Comfortably Numb", resolved)
     }
+
+    @Test
+    fun `off extraction mode passes through raw title and artist untouched`() {
+        val bundle = RawMetadataBundle(
+            sourceLabel = "Poweramp",
+            rawTitle = "Now Playing: Song - Part 2 [LIVE]",
+            rawText = "Artist - Collaborator"
+        )
+        val result = TrackExtractionEngine.extract(
+            bundle = bundle,
+            config = ExtractionConfig(mode = ExtractionMode.OFF)
+        )
+        assertEquals("Now Playing: Song - Part 2 [LIVE]", result.cleanTitle)
+        assertEquals("Artist - Collaborator", result.cleanArtist)
+        assertEquals(null, result.matchedDelimiter)
+    }
 }

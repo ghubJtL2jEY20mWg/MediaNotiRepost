@@ -25,6 +25,9 @@ object NotificationListenerBridge {
     private val _capturedNotifications = MutableStateFlow<List<CapturedTrackInput>>(emptyList())
     val capturedNotifications: StateFlow<List<CapturedTrackInput>> = _capturedNotifications.asStateFlow()
 
+    private val _activePackage = MutableStateFlow<String?>(null)
+    val activePackage: StateFlow<String?> = _activePackage.asStateFlow()
+
     private val timingByPackage = ConcurrentHashMap<String, PlaybackTiming>()
 
     fun attachService(service: MediaNotificationListenerService) {
@@ -54,6 +57,11 @@ object NotificationListenerBridge {
         }.getOrDefault(false)
     }
 
+    fun requestUnbind() {
+        val service = serviceRef?.get() ?: return
+        runCatching { service.requestUnbind() }
+    }
+
     fun updatePlaybackTiming(packageName: String, timing: PlaybackTiming) {
         if (packageName.isBlank()) return
         timingByPackage[packageName] = timing
@@ -80,35 +88,52 @@ object NotificationListenerBridge {
         serviceRef?.get()?.seekTrackedSource(positionMs)
     }
 
-    fun onMediaNotificationCaptured(input: CapturedTrackInput) {
-        onMediaNotificationsBatch(listOf(input))
+    fun replaceActiveNotifications(
+        inputs: List<CapturedTrackInput>,
+        preferredActivePackage: String? = null
+    ) {
+        val deduped = LinkedHashMap<String, CapturedTrackInput>()
+        for (input in inputs) {
+            val key = input.appKey()
+            if (key !in deduped) {
+                deduped[key] = input
+            }
+        }
+
+        val activeList = deduped.values.toMutableList()
+        val targetKey = preferredActivePackage?.takeIf { it.isNotBlank() }?.lowercase()
+            ?: _activePackage.value?.takeIf { it.isNotBlank() }?.lowercase()
+
+        if (targetKey != null) {
+            val idx = activeList.indexOfFirst { it.appKey() == targetKey }
+            if (idx > 0) {
+                val item = activeList.removeAt(idx)
+                activeList.add(0, item)
+            }
+        }
+
+        val finalList = activeList.take(MAX_CAPTURED_ITEMS)
+        val activeKeys = finalList.map { it.metadata.sourcePackage }.toSet()
+        timingByPackage.keys.retainAll { it in activeKeys }
+
+        _capturedNotifications.value = finalList
+        _activePackage.value = finalList.firstOrNull()?.metadata?.sourcePackage?.takeIf { it.isNotBlank() }
     }
 
-    fun onMediaNotificationsBatch(inputs: List<CapturedTrackInput>) {
-        if (inputs.isEmpty()) return
+    fun setActivePackage(packageName: String?) {
+        val normalized = packageName?.takeIf { it.isNotBlank() }
+        _activePackage.value = normalized
+        if (normalized == null) return
+
         _capturedNotifications.update { current ->
-            val mutable = current.toMutableList()
-            var changed = false
-
-            for (input in inputs) {
-                val appKey = input.appKey()
-                val existingIndex = mutable.indexOfFirst { it.appKey() == appKey }
-                if (existingIndex >= 0) {
-                    val existing = mutable[existingIndex]
-                    if (existing.metadata != input.metadata) {
-                        mutable[existingIndex] = input
-                        changed = true
-                    }
-                } else {
-                    mutable.add(0, input)
-                    changed = true
-                }
-            }
-
-            if (!changed) {
+            val idx = current.indexOfFirst { it.appKey() == normalized.lowercase() }
+            if (idx <= 0) {
                 current
             } else {
-                mutable.take(MAX_CAPTURED_ITEMS)
+                val mutable = current.toMutableList()
+                val item = mutable.removeAt(idx)
+                mutable.add(0, item)
+                mutable
             }
         }
     }
@@ -116,6 +141,11 @@ object NotificationListenerBridge {
     fun requestActiveNotificationsScan(): Int {
         val service = serviceRef?.get() ?: return -1
         return service.scanActiveNotifications(triggerAutoRepost = true)
+    }
+
+    fun requestActiveNotificationsRefresh(): Int {
+        val service = serviceRef?.get() ?: return -1
+        return service.scanActiveNotifications(triggerAutoRepost = false)
     }
 
     private fun CapturedTrackInput.appKey(): String {

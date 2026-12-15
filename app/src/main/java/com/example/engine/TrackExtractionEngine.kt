@@ -142,6 +142,11 @@ object TrackExtractionEngine {
         config: ExtractionConfig
     ): ExtractionResult {
         return when (config.mode) {
+            ExtractionMode.OFF -> ExtractionResult(
+                cleanTitle = bundle.rawTitle.trim(),
+                cleanArtist = bundle.rawText.trim(),
+                matchedDelimiter = null
+            )
             ExtractionMode.EASY_SPLIT -> extractEasySplit(bundle, config)
             ExtractionMode.FIELD_REGEX -> extractFieldRegex(bundle, config)
         }

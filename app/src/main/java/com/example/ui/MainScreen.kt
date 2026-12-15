@@ -1,10 +1,15 @@
 package com.example.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
 import android.provider.Settings
+import kotlin.system.exitProcess
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -216,7 +221,19 @@ fun MainScreen(
                                 }
                                 viewModel.startBroadcasting()
                             },
-                            onStopBroadcasting = viewModel::stopBroadcasting
+                            onStopBroadcasting = viewModel::stopBroadcasting,
+                            onExitApp = {
+                                viewModel.prepareForExit {
+                                    (context as? Activity)?.finishAndRemoveTask()
+                                    Handler(Looper.getMainLooper()).postDelayed(
+                                        {
+                                            Process.killProcess(Process.myPid())
+                                            exitProcess(0)
+                                        },
+                                        180L
+                                    )
+                                }
+                            }
                         )
 
                         AppTab.RULES -> RulesScreen(

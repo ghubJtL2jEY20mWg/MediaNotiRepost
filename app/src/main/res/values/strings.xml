@@ -23,6 +23,7 @@
     <string name="btn_save_rule">Save Rule</string>
     <string name="btn_start_repost">Start</string>
     <string name="btn_stop_repost">Stop</string>
+    <string name="btn_exit_app">Exit</string>
     <string name="btn_repost_again">Repost Again</string>
     <string name="btn_grant_notif_permission">Enable Notifications</string>
 

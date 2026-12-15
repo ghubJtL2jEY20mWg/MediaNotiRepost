@@ -339,20 +339,26 @@ private fun StationRuleCard(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (rule.config.mode == ExtractionMode.FIELD_REGEX) {
-                    RuleTagChip("Field + Regex")
-                    RuleTagChip("Artist: ${rule.config.artistField.displayLabel.removePrefix("Raw ")}")
-                    RuleTagChip("Title: ${rule.config.titleField.displayLabel.removePrefix("Raw ")}")
-                } else {
-                    RuleTagChip(rule.config.sourceField.displayLabel.removePrefix("Raw "))
-                    RuleTagChip(
-                        when (rule.config.splitMethod) {
-                            SplitMethod.AUTO -> "Auto Split"
-                            SplitMethod.CUSTOM_DELIMITER -> "Delim \"${rule.config.customDelimiter}\""
-                            SplitMethod.REGEX -> "Regex"
-                        }
-                    )
-                    RuleTagChip(rule.config.fieldOrder.displayLabel)
+                when (rule.config.mode) {
+                    ExtractionMode.OFF -> {
+                        RuleTagChip("Off")
+                    }
+                    ExtractionMode.FIELD_REGEX -> {
+                        RuleTagChip("Field + Regex")
+                        RuleTagChip("Artist: ${rule.config.artistField.displayLabel.removePrefix("Raw ")}")
+                        RuleTagChip("Title: ${rule.config.titleField.displayLabel.removePrefix("Raw ")}")
+                    }
+                    ExtractionMode.EASY_SPLIT -> {
+                        RuleTagChip(rule.config.sourceField.displayLabel.removePrefix("Raw "))
+                        RuleTagChip(
+                            when (rule.config.splitMethod) {
+                                SplitMethod.AUTO -> "Auto Split"
+                                SplitMethod.CUSTOM_DELIMITER -> "Delim \"${rule.config.customDelimiter}\""
+                                SplitMethod.REGEX -> "Regex"
+                            }
+                        )
+                        RuleTagChip(rule.config.fieldOrder.displayLabel)
+                    }
                 }
             }
 
@@ -583,13 +589,28 @@ private fun RuleEditorDialog(
                 )
 
                 Text("Extraction Mode", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     ExtractionMode.entries.forEach { mode ->
+                        val chipWeight = when (mode) {
+                            ExtractionMode.OFF -> 0.58f
+                            ExtractionMode.EASY_SPLIT -> 1.0f
+                            ExtractionMode.FIELD_REGEX -> 1.48f
+                        }
                         FilterChip(
                             selected = config.mode == mode,
                             onClick = { config = config.copy(mode = mode) },
-                            label = { Text(mode.displayLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            modifier = Modifier.weight(1f)
+                            label = {
+                                Text(
+                                    text = mode.displayLabel,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            modifier = Modifier.weight(chipWeight)
                         )
                     }
                 }
@@ -656,7 +677,7 @@ private fun RuleEditorDialog(
                             )
                         }
                     }
-                } else {
+                } else if (config.mode == ExtractionMode.FIELD_REGEX) {
                     Text("Artist Source Field", style = MaterialTheme.typography.labelMedium)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -706,18 +727,20 @@ private fun RuleEditorDialog(
                     )
                 }
 
-                ToggleSwitchRow(
-                    title = "Strip \"Now Playing:\" prefixes",
-                    checked = config.stripNowPlayingPrefix,
-                    onCheckedChange = { config = config.copy(stripNowPlayingPrefix = it) },
-                    testTag = "dialog_strip_prefix"
-                )
-                ToggleSwitchRow(
-                    title = "Strip [LIVE] / (Radio Edit) tags",
-                    checked = config.stripBracketedTags,
-                    onCheckedChange = { config = config.copy(stripBracketedTags = it) },
-                    testTag = "dialog_strip_tags"
-                )
+                if (config.mode != ExtractionMode.OFF) {
+                    ToggleSwitchRow(
+                        title = "Strip \"Now Playing:\" prefixes",
+                        checked = config.stripNowPlayingPrefix,
+                        onCheckedChange = { config = config.copy(stripNowPlayingPrefix = it) },
+                        testTag = "dialog_strip_prefix"
+                    )
+                    ToggleSwitchRow(
+                        title = "Strip [LIVE] / (Radio Edit) tags",
+                        checked = config.stripBracketedTags,
+                        onCheckedChange = { config = config.copy(stripBracketedTags = it) },
+                        testTag = "dialog_strip_tags"
+                    )
+                }
 
                 OutlinedTextField(
                     value = sampleText,

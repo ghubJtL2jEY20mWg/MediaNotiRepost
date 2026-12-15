@@ -4,6 +4,7 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
@@ -61,6 +62,7 @@ class MediaNotificationListenerService : NotificationListenerService() {
     private var trackedPackage: String? = null
     private var trackedController: MediaController? = null
     private var trackedCallback: MediaController.Callback? = null
+    private var activeSessionsListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -99,6 +101,7 @@ class MediaNotificationListenerService : NotificationListenerService() {
         isListenerBound = true
         lastAutoRepostSignature = null
         NotificationListenerBridge.attachService(this)
+        registerActiveSessionsListener()
         serviceScope.launch {
             initialPrefsLoaded.await()
             scanActiveNotifications(triggerAutoRepost = true)
@@ -108,6 +111,7 @@ class MediaNotificationListenerService : NotificationListenerService() {
     override fun onListenerDisconnected() {
         isListenerBound = false
         lastAutoRepostSignature = null
+        unregisterActiveSessionsListener()
         stopTrackingPlayback()
         NotificationListenerBridge.detachService(this)
         super.onListenerDisconnected()
@@ -118,8 +122,24 @@ class MediaNotificationListenerService : NotificationListenerService() {
         // CRITICAL: Strictly ignore our own packageName to prevent infinite repost loops
         if (sbn.packageName == packageName) return
 
-        val captured = extractMediaNotification(sbn) ?: return
-        NotificationListenerBridge.onMediaNotificationCaptured(captured)
+        val notification = sbn.notification ?: return
+        val token = getMediaSessionToken(notification)
+        val template = notification.extras?.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+        val isMediaTemplate = template.contains("Media", ignoreCase = true)
+        if (token == null && !isMediaTemplate) return
+
+        val activeSessions = getActiveMediaOutputSessions()
+        val controller = activeSessions.firstOrNull { controller ->
+            (token != null && controller.sessionToken == token) ||
+                controller.packageName == sbn.packageName
+        } ?: return
+
+        val captured = extractMediaNotification(sbn, controller) ?: return
+        syncActivePackages(
+            latestPosted = captured,
+            preferLatestIfPlaying = isControllerPlaying(controller),
+            preFetchedSessions = activeSessions
+        )
         if (initialPrefsLoaded.isCompleted) {
             maybeAutoRepost(captured)
         } else {
@@ -132,7 +152,33 @@ class MediaNotificationListenerService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null || sbn.packageName == packageName) return
-        // Leave existing repost active until user stops or a new track arrives
+        // Prune dismissed/closed media apps so only active media output packages remain shown
+        syncActivePackages()
+    }
+
+    private fun registerActiveSessionsListener() {
+        unregisterActiveSessionsListener()
+        val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return
+        val listener = MediaSessionManager.OnActiveSessionsChangedListener {
+            if (isListenerBound) {
+                syncActivePackages()
+            }
+        }
+        runCatching {
+            manager.addOnActiveSessionsChangedListener(
+                listener,
+                ComponentName(this, MediaNotificationListenerService::class.java),
+                mainHandler
+            )
+            activeSessionsListener = listener
+        }
+    }
+
+    private fun unregisterActiveSessionsListener() {
+        val listener = activeSessionsListener ?: return
+        activeSessionsListener = null
+        val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return
+        runCatching { manager.removeOnActiveSessionsChangedListener(listener) }
     }
 
     fun trackPlaybackForPackage(targetPackage: String) {
@@ -162,6 +208,7 @@ class MediaNotificationListenerService : NotificationListenerService() {
 
                 override fun onSessionDestroyed() {
                     stopTrackingPlayback()
+                    syncActivePackages()
                 }
             }
 
@@ -207,59 +254,7 @@ class MediaNotificationListenerService : NotificationListenerService() {
     }
 
     fun scanActiveNotifications(triggerAutoRepost: Boolean): Int {
-        val seenPackages = HashSet<String>()
-        val discovered = ArrayList<CapturedTrackInput>()
-        var bestCandidate: CapturedTrackInput? = null
-        var bestIsPlaying = false
-
-        val activeList = runCatching { activeNotifications }.getOrNull().orEmpty()
-        for (sbn in activeList) {
-            if (sbn == null || sbn.packageName == packageName) continue
-            val captured = extractMediaNotification(sbn) ?: continue
-            seenPackages.add(sbn.packageName)
-            discovered.add(captured)
-
-            val playing = isNotificationPlaying(sbn.notification)
-            if (
-                bestCandidate == null ||
-                (playing && !bestIsPlaying) ||
-                (playing == bestIsPlaying && captured.timestampMs >= bestCandidate.timestampMs)
-            ) {
-                bestCandidate = captured
-                bestIsPlaying = playing
-            }
-        }
-
-        // Fallback: check active MediaSessions (catches Android 13+ Quick Settings media cards
-        // whose notification may not appear in activeNotifications)
-        val sessionControllers = runCatching {
-            val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
-            manager?.getActiveSessions(ComponentName(this, MediaNotificationListenerService::class.java))
-        }.getOrNull().orEmpty()
-
-        for (controller in sessionControllers) {
-            val pkg = controller.packageName ?: continue
-            if (pkg == packageName || pkg in seenPackages) continue
-            val state = controller.playbackState?.state
-            if (state == PlaybackState.STATE_STOPPED || state == PlaybackState.STATE_NONE) continue
-            val captured = extractFromMediaController(controller) ?: continue
-            seenPackages.add(pkg)
-            discovered.add(captured)
-
-            val playing = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
-            if (
-                bestCandidate == null ||
-                (playing && !bestIsPlaying) ||
-                (playing == bestIsPlaying && captured.timestampMs >= bestCandidate.timestampMs)
-            ) {
-                bestCandidate = captured
-                bestIsPlaying = playing
-            }
-        }
-
-        if (discovered.isNotEmpty()) {
-            NotificationListenerBridge.onMediaNotificationsBatch(discovered)
-        }
+        val (ordered, bestCandidate) = syncActivePackages()
 
         if (triggerAutoRepost && bestCandidate != null) {
             val target = bestCandidate
@@ -272,23 +267,117 @@ class MediaNotificationListenerService : NotificationListenerService() {
                 }
             }
         }
-        return discovered.size
+        return ordered.size
     }
 
-    private fun isNotificationPlaying(notification: Notification?): Boolean {
-        if (notification == null) return false
-        val token = getMediaSessionToken(notification) ?: return false
-        val state = runCatching { MediaController(this, token).playbackState?.state }.getOrNull()
+    private fun syncActivePackages(
+        latestPosted: CapturedTrackInput? = null,
+        preferLatestIfPlaying: Boolean = false,
+        preFetchedSessions: List<MediaController>? = null
+    ): Pair<List<CapturedTrackInput>, CapturedTrackInput?> {
+        val activeSessions = preFetchedSessions ?: getActiveMediaOutputSessions()
+        val mediaNotificationsByPkg = HashMap<String, StatusBarNotification>()
+
+        val activeList = runCatching { activeNotifications }.getOrNull().orEmpty()
+        for (sbn in activeList) {
+            if (sbn == null || sbn.packageName == packageName) continue
+            val notification = sbn.notification ?: continue
+            val hasToken = getMediaSessionToken(notification) != null
+            val template = notification.extras?.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+            val isMediaTemplate = template.contains("Media", ignoreCase = true)
+            if (!hasToken && !isMediaTemplate) continue
+
+            val existing = mediaNotificationsByPkg[sbn.packageName]
+            if (existing == null || (hasToken && getMediaSessionToken(existing.notification) == null)) {
+                mediaNotificationsByPkg[sbn.packageName] = sbn
+            }
+        }
+
+        val seenPackages = HashSet<String>()
+        val discovered = ArrayList<Pair<CapturedTrackInput, Boolean>>()
+
+        for (controller in activeSessions) {
+            val pkg = controller.packageName ?: continue
+            if (pkg == packageName || pkg in seenPackages) continue
+
+            val playing = isControllerPlaying(controller)
+            val captured = when {
+                latestPosted != null && latestPosted.metadata.sourcePackage == pkg -> latestPosted
+                mediaNotificationsByPkg.containsKey(pkg) -> {
+                    extractMediaNotification(mediaNotificationsByPkg.getValue(pkg), controller)
+                        ?: extractFromMediaController(controller)
+                }
+                else -> extractFromMediaController(controller)
+            } ?: continue
+
+            seenPackages.add(pkg)
+            discovered.add(captured to playing)
+        }
+
+        val sorted = discovered.sortedWith(
+            compareByDescending<Pair<CapturedTrackInput, Boolean>> { it.second }
+                .thenByDescending { it.first.timestampMs }
+        )
+        val ordered = sorted.map { it.first }
+
+        val bestCandidate = when {
+            latestPosted != null && preferLatestIfPlaying && ordered.any { it.metadata.sourcePackage == latestPosted.metadata.sourcePackage } -> latestPosted
+            sorted.firstOrNull()?.second == true -> sorted.first().first
+            latestPosted != null && ordered.any { it.metadata.sourcePackage == latestPosted.metadata.sourcePackage } -> latestPosted
+            else -> ordered.firstOrNull()
+        }
+
+        NotificationListenerBridge.replaceActiveNotifications(
+            inputs = ordered,
+            preferredActivePackage = bestCandidate?.metadata?.sourcePackage
+        )
+        return ordered to bestCandidate
+    }
+
+    private fun getActiveMediaOutputSessions(): List<MediaController> {
+        val controllers = runCatching {
+            val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+            manager?.getActiveSessions(ComponentName(this, MediaNotificationListenerService::class.java))
+        }.getOrNull().orEmpty()
+
+        return controllers.filter { controller ->
+            val pkg = controller.packageName
+            !pkg.isNullOrBlank() &&
+                pkg != packageName &&
+                isActiveMediaOutputController(controller)
+        }
+    }
+
+    private fun isActiveMediaOutputController(controller: MediaController?): Boolean {
+        if (controller == null) return false
+        if (!isActivePlaybackState(controller.playbackState?.state)) return false
+        return isMediaOutputUsage(controller)
+    }
+
+    private fun isActivePlaybackState(state: Int?): Boolean = when (state) {
+        PlaybackState.STATE_PLAYING,
+        PlaybackState.STATE_BUFFERING,
+        PlaybackState.STATE_PAUSED,
+        PlaybackState.STATE_CONNECTING,
+        PlaybackState.STATE_FAST_FORWARDING,
+        PlaybackState.STATE_REWINDING,
+        PlaybackState.STATE_SKIPPING_TO_NEXT,
+        PlaybackState.STATE_SKIPPING_TO_PREVIOUS -> true
+        else -> false
+    }
+
+    private fun isControllerPlaying(controller: MediaController?): Boolean {
+        val state = controller?.playbackState?.state ?: return false
         return state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
     }
 
-    private fun isMediaNotification(notification: Notification): Boolean {
-        val extras = notification.extras ?: return false
-        val hasMediaSession = getMediaSessionToken(notification) != null
-        val isTransportCategory = notification.category == Notification.CATEGORY_TRANSPORT
-        val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
-        val isMediaStyleTemplate = template.contains("Media", ignoreCase = true)
-        return hasMediaSession || isTransportCategory || isMediaStyleTemplate
+    private fun isMediaOutputUsage(controller: MediaController): Boolean {
+        val info = runCatching { controller.playbackInfo }.getOrNull() ?: return true
+        if (info.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE) return true
+        val usage = info.audioAttributes?.usage ?: return true
+        return usage == AudioAttributes.USAGE_MEDIA ||
+            usage == AudioAttributes.USAGE_UNKNOWN ||
+            usage == AudioAttributes.USAGE_GAME
     }
 
     private fun getMediaSessionToken(notification: Notification): MediaSession.Token? {
@@ -355,10 +444,11 @@ class MediaNotificationListenerService : NotificationListenerService() {
         )
     }
 
-    private fun extractMediaNotification(sbn: StatusBarNotification): CapturedTrackInput? {
+    private fun extractMediaNotification(
+        sbn: StatusBarNotification,
+        matchedController: MediaController
+    ): CapturedTrackInput? {
         val notification = sbn.notification ?: return null
-        if (!isMediaNotification(notification)) return null
-
         val extras = notification.extras ?: return null
         var rawTitle = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
         var rawText = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty().trim()
@@ -366,12 +456,9 @@ class MediaNotificationListenerService : NotificationListenerService() {
         val rawInfoText = extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString().orEmpty().trim()
         val rawBigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty().trim()
 
-        val token = getMediaSessionToken(notification)
-        if (token != null) {
-            tokenByPackage[sbn.packageName] = token
-        }
+        tokenByPackage[sbn.packageName] = matchedController.sessionToken
 
-        val controller = resolveMediaController(sbn.packageName, token)
+        val controller: MediaController? = matchedController
         if (controller != null) {
             val timing = extractPlaybackTiming(controller)
             NotificationListenerBridge.updatePlaybackTiming(sbn.packageName, timing)
@@ -499,6 +586,7 @@ class MediaNotificationListenerService : NotificationListenerService() {
         ) {
             lastAutoRepostSignature = signature
             if (sourcePackage.isNotBlank()) {
+                NotificationListenerBridge.setActivePackage(sourcePackage)
                 trackPlaybackForPackage(sourcePackage)
             }
             MediaRepostService.updateTiming(applicationContext, timing)
@@ -507,6 +595,9 @@ class MediaNotificationListenerService : NotificationListenerService() {
         lastAutoRepostSignature = signature
 
         val sourceApp = captured.metadata.sourceLabel.ifBlank { sourcePackage }
+        if (sourcePackage.isNotBlank()) {
+            NotificationListenerBridge.setActivePackage(sourcePackage)
+        }
 
         MediaRepostService.startOrUpdate(
             context = applicationContext,
@@ -559,6 +650,7 @@ class MediaNotificationListenerService : NotificationListenerService() {
 
     override fun onDestroy() {
         isListenerBound = false
+        unregisterActiveSessionsListener()
         stopTrackingPlayback()
         tokenByPackage.clear()
         NotificationListenerBridge.detachService(this)
