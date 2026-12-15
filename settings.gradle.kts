@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "MediaNotiRepost"
+rootProject.name = "unCute Media Noti Repost"
 
 include(":app")

@@ -40,6 +40,103 @@ object TrackExtractionEngine {
 
     private val BY_WORD_REGEX = Regex("""\s+by\s+""", RegexOption.IGNORE_CASE)
 
+    private val SPACED_ALBUM_SEPARATORS = listOf(
+        " — ",
+        " – ",
+        " - ",
+        " · ",
+        " • ",
+        " | "
+    )
+
+    private val ALBUM_SEPARATORS = SPACED_ALBUM_SEPARATORS + listOf(
+        " / ",
+        "—",
+        "–",
+        "·",
+        "•",
+        "|",
+        "/",
+        "-"
+    )
+
+    fun stripAlbumFromArtist(artist: String, album: String): String {
+        val trimmedArtist = artist.trim()
+        val trimmedAlbum = album.trim()
+        if (trimmedArtist.isEmpty() || trimmedAlbum.isEmpty()) return trimmedArtist
+
+        for (sep in ALBUM_SEPARATORS) {
+            var searchFrom = 0
+            while (searchFrom < trimmedArtist.length) {
+                val idx = trimmedArtist.indexOf(sep, startIndex = searchFrom)
+                if (idx < 0) break
+                val left = trimmedArtist.substring(0, idx).trim()
+                val right = trimmedArtist.substring(idx + sep.length).trim()
+                if (left.isNotEmpty() && right.isNotEmpty() && matchesAlbumSuffix(right, trimmedAlbum)) {
+                    return left
+                }
+                searchFrom = idx + sep.length
+            }
+        }
+        return trimmedArtist
+    }
+
+    fun resolvePreferredArtistText(
+        rawText: String,
+        rawTitle: String,
+        sessionTitle: String,
+        sessionArtist: String,
+        sessionAlbum: String,
+        hasFiniteDuration: Boolean
+    ): String {
+        val trimmedRawText = rawText.trim()
+        val trimmedSessionAlbum = sessionAlbum.trim()
+        val effectiveTitle = sessionTitle.trim().ifBlank { rawTitle.trim() }
+        val cleanedSessionArtist = stripAlbumFromArtist(sessionArtist, trimmedSessionAlbum)
+
+        if (hasFiniteDuration) {
+            if (cleanedSessionArtist.isNotBlank()) {
+                return if (trimmedSessionAlbum.isBlank() && effectiveTitle.isNotBlank()) {
+                    stripTrailingSpacedSeparator(cleanedSessionArtist)
+                } else {
+                    cleanedSessionArtist
+                }
+            }
+            val cleanedRaw = stripAlbumFromArtist(trimmedRawText, trimmedSessionAlbum)
+            return if (effectiveTitle.isNotBlank()) {
+                stripTrailingSpacedSeparator(cleanedRaw)
+            } else {
+                cleanedRaw
+            }
+        }
+
+        if (trimmedRawText.isBlank()) {
+            return cleanedSessionArtist
+        }
+
+        return stripAlbumFromArtist(trimmedRawText, trimmedSessionAlbum)
+    }
+
+    private fun matchesAlbumSuffix(candidateRight: String, album: String): Boolean {
+        if (candidateRight.equals(album, ignoreCase = true)) return true
+        val rightBase = candidateRight.trimEnd('.', '…', ' ')
+        if (rightBase.length >= 4 && album.startsWith(rightBase, ignoreCase = true)) return true
+        if (album.length >= 4 && rightBase.startsWith(album, ignoreCase = true)) return true
+        return false
+    }
+
+    private fun stripTrailingSpacedSeparator(value: String): String {
+        val trimmed = value.trim()
+        for (sep in SPACED_ALBUM_SEPARATORS) {
+            val idx = trimmed.indexOf(sep)
+            if (idx > 0 && idx + sep.length < trimmed.length) {
+                val left = trimmed.substring(0, idx).trim()
+                if (left.isNotEmpty()) return left
+            }
+        }
+        return trimmed
+    }
+
     fun extract(
         bundle: RawMetadataBundle,
         config: ExtractionConfig

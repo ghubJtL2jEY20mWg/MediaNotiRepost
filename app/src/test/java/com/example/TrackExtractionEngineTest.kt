@@ -134,4 +134,78 @@ class TrackExtractionEngineTest {
         assertEquals("Unleash the Archers", result.cleanArtist)
         assertEquals("The Matriarch", result.cleanTitle)
     }
+
+    @Test
+    fun `prefers clean MediaSession artist over notification artist-album text for finite tracks`() {
+        val resolved = TrackExtractionEngine.resolvePreferredArtistText(
+            rawText = "Debbie Gibson - Electric Youth",
+            rawTitle = "Helplessly in Love",
+            sessionTitle = "Helplessly in Love",
+            sessionArtist = "Debbie Gibson",
+            sessionAlbum = "Electric Youth",
+            hasFiniteDuration = true
+        )
+        assertEquals("Debbie Gibson", resolved)
+    }
+
+    @Test
+    fun `strips album and truncated album suffix from artist text`() {
+        assertEquals(
+            "Debbie Gibson",
+            TrackExtractionEngine.stripAlbumFromArtist(
+                artist = "Debbie Gibson - Electric Youth",
+                album = "Electric Youth"
+            )
+        )
+        assertEquals(
+            "Jocelyn Brown",
+            TrackExtractionEngine.stripAlbumFromArtist(
+                artist = "Jocelyn Brown - The Jocelyn Brown Anthology, Vol. 16 Believe [Co...",
+                album = "The Jocelyn Brown Anthology, Vol. 16 Believe [Collector's Edition]"
+            )
+        )
+        assertEquals(
+            "Jay-Z",
+            TrackExtractionEngine.stripAlbumFromArtist(
+                artist = "Jay-Z - The Blueprint",
+                album = "The Blueprint"
+            )
+        )
+    }
+
+    @Test
+    fun `strips trailing spaced album suffix on finite tracks even when album tag is blank`() {
+        val resolved = TrackExtractionEngine.resolvePreferredArtistText(
+            rawText = "Debbie Gibson - Electric Youth",
+            rawTitle = "Helplessly in Love",
+            sessionTitle = "Helplessly in Love",
+            sessionArtist = "Debbie Gibson - Electric Youth",
+            sessionAlbum = "",
+            hasFiniteDuration = true
+        )
+        assertEquals("Debbie Gibson", resolved)
+
+        val hyphenatedArtist = TrackExtractionEngine.resolvePreferredArtistText(
+            rawText = "Olivia Newton-John",
+            rawTitle = "Physical",
+            sessionTitle = "Physical",
+            sessionArtist = "Olivia Newton-John",
+            sessionAlbum = "",
+            hasFiniteDuration = true
+        )
+        assertEquals("Olivia Newton-John", hyphenatedArtist)
+    }
+
+    @Test
+    fun `preserves artist-song text for live radio streams without finite duration`() {
+        val resolved = TrackExtractionEngine.resolvePreferredArtistText(
+            rawText = "Pink Floyd - Comfortably Numb",
+            rawTitle = "KEXP 90.3 FM",
+            sessionTitle = "KEXP 90.3 FM",
+            sessionArtist = "Pink Floyd - Comfortably Numb",
+            sessionAlbum = "",
+            hasFiniteDuration = false
+        )
+        assertEquals("Pink Floyd - Comfortably Numb", resolved)
+    }
 }

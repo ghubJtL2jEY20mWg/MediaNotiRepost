@@ -2,7 +2,7 @@ package com.example.model
 
 enum class MetadataField(val displayLabel: String) {
     TITLE("Raw Title"),
-    TEXT("Raw Artist / Text"),
+    TEXT("Raw Artist"),
     SUB_TEXT("Raw SubText"),
     INFO_TEXT("Raw InfoText"),
     BIG_TEXT("Raw BigText");
@@ -117,6 +117,17 @@ data class RepostHistoryEntry(
     val cleanArtist: String,
     val cleanTitle: String
 )
+
+data class PlaybackTiming(
+    val durationMs: Long = -1L,
+    val positionMs: Long = -1L,
+    val playbackSpeed: Float = 1.0f,
+    val isPlaying: Boolean = true,
+    val positionUpdateTimeMs: Long = 0L
+) {
+    val hasFiniteDuration: Boolean
+        get() = durationMs in 1_000L..86_400_000L
+}
 
 data class RepostBroadcastState(
     val isActive: Boolean = false,

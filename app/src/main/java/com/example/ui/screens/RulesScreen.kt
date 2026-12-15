@@ -107,7 +107,7 @@ fun RulesScreen(
 
     val launchSaveBackup: () -> Unit = {
         val dateStamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-        saveBackupLauncher.launch("medianotirepost_backup_$dateStamp.json")
+        saveBackupLauncher.launch("uncute_media_noti_repost_backup_$dateStamp.json")
     }
 
     val launchRestoreBackup: () -> Unit = {

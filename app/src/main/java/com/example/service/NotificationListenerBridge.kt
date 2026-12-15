@@ -5,11 +5,13 @@ import android.content.Context
 import android.service.notification.NotificationListenerService
 import androidx.core.app.NotificationManagerCompat
 import com.example.model.CapturedTrackInput
+import com.example.model.PlaybackTiming
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.lang.ref.WeakReference
+import java.util.concurrent.ConcurrentHashMap
 
 object NotificationListenerBridge {
 
@@ -22,6 +24,8 @@ object NotificationListenerBridge {
 
     private val _capturedNotifications = MutableStateFlow<List<CapturedTrackInput>>(emptyList())
     val capturedNotifications: StateFlow<List<CapturedTrackInput>> = _capturedNotifications.asStateFlow()
+
+    private val timingByPackage = ConcurrentHashMap<String, PlaybackTiming>()
 
     fun attachService(service: MediaNotificationListenerService) {
         serviceRef = WeakReference(service)
@@ -48,6 +52,32 @@ object NotificationListenerBridge {
             NotificationListenerService.requestRebind(component)
             true
         }.getOrDefault(false)
+    }
+
+    fun updatePlaybackTiming(packageName: String, timing: PlaybackTiming) {
+        if (packageName.isBlank()) return
+        timingByPackage[packageName] = timing
+    }
+
+    fun getPlaybackTiming(packageName: String): PlaybackTiming {
+        if (packageName.isBlank()) return PlaybackTiming()
+        return timingByPackage[packageName] ?: PlaybackTiming()
+    }
+
+    fun trackSourcePlayback(packageName: String) {
+        if (packageName.isBlank()) {
+            stopTrackingSourcePlayback()
+            return
+        }
+        serviceRef?.get()?.trackPlaybackForPackage(packageName)
+    }
+
+    fun stopTrackingSourcePlayback() {
+        serviceRef?.get()?.stopTrackingPlayback()
+    }
+
+    fun seekActiveSource(positionMs: Long) {
+        serviceRef?.get()?.seekTrackedSource(positionMs)
     }
 
     fun onMediaNotificationCaptured(input: CapturedTrackInput) {

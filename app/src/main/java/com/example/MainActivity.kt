@@ -7,7 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import com.example.ui.MainScreen
-import com.example.ui.theme.MediaNotiRepostTheme
+import com.example.ui.theme.UnCuteMediaNotiRepostTheme
 import com.example.viewmodel.WorkbenchViewModel
 
 class MainActivity : ComponentActivity() {
@@ -20,7 +20,7 @@ class MainActivity : ComponentActivity() {
         handleShareIntent(intent)
 
         setContent {
-            MediaNotiRepostTheme {
+            UnCuteMediaNotiRepostTheme {
                 MainScreen(viewModel = viewModel)
             }
         }

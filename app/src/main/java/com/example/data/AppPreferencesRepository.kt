@@ -23,7 +23,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private val Context.appDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "medianotirepost_prefs"
+    name = "uncute_media_noti_repost_prefs"
 )
 
 data class BackupSummary(
@@ -96,7 +96,7 @@ class AppPreferencesRepository(private val context: Context) {
         val autoRepost = autoRepostOnIntakeFlow.first()
 
         val root = JSONObject().apply {
-            put("app", "MediaNotiRepost")
+            put("app", "unCute Media Noti Repost")
             put("version", 1)
             put("exportedAtMs", System.currentTimeMillis())
             put("autoRepostOnIntake", autoRepost)

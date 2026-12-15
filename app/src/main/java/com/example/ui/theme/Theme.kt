@@ -74,7 +74,7 @@ val StudioShapes = Shapes(
 )
 
 @Composable
-fun MediaNotiRepostTheme(
+fun UnCuteMediaNotiRepostTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {

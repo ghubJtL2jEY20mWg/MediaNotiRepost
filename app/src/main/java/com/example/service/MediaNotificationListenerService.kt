@@ -10,6 +10,9 @@ import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.example.data.AppPreferencesRepository
@@ -17,6 +20,7 @@ import com.example.engine.TrackExtractionEngine
 import com.example.model.CapturedTrackInput
 import com.example.model.ExtractionConfig
 import com.example.model.InputSourceKind
+import com.example.model.PlaybackTiming
 import com.example.model.RawMetadataBundle
 import com.example.model.RepostHistoryEntry
 import com.example.model.StationRule
@@ -28,6 +32,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class MediaNotificationListenerService : NotificationListenerService() {
 
@@ -35,6 +40,7 @@ class MediaNotificationListenerService : NotificationListenerService() {
     private lateinit var repository: AppPreferencesRepository
 
     private val initialPrefsLoaded = CompletableDeferred<Unit>()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     @Volatile
     private var cachedRules: List<StationRule> = emptyList()
@@ -49,6 +55,12 @@ class MediaNotificationListenerService : NotificationListenerService() {
     private var isListenerBound: Boolean = false
 
     private val appLabelCache = HashMap<String, String>(16)
+    private val tokenByPackage = ConcurrentHashMap<String, MediaSession.Token>()
+
+    private val trackingLock = Any()
+    private var trackedPackage: String? = null
+    private var trackedController: MediaController? = null
+    private var trackedCallback: MediaController.Callback? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -96,6 +108,7 @@ class MediaNotificationListenerService : NotificationListenerService() {
     override fun onListenerDisconnected() {
         isListenerBound = false
         lastAutoRepostSignature = null
+        stopTrackingPlayback()
         NotificationListenerBridge.detachService(this)
         super.onListenerDisconnected()
     }
@@ -120,6 +133,77 @@ class MediaNotificationListenerService : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null || sbn.packageName == packageName) return
         // Leave existing repost active until user stops or a new track arrives
+    }
+
+    fun trackPlaybackForPackage(targetPackage: String) {
+        if (targetPackage.isBlank()) {
+            stopTrackingPlayback()
+            return
+        }
+        val controller = resolveMediaController(targetPackage) ?: return
+
+        synchronized(trackingLock) {
+            if (
+                trackedPackage == targetPackage &&
+                trackedController?.sessionToken == controller.sessionToken
+            ) {
+                return
+            }
+            unregisterTrackedControllerLocked()
+
+            val callback = object : MediaController.Callback() {
+                override fun onPlaybackStateChanged(state: PlaybackState?) {
+                    pushLiveTimingFromController(targetPackage, controller)
+                }
+
+                override fun onMetadataChanged(metadata: MediaMetadata?) {
+                    pushLiveTimingFromController(targetPackage, controller)
+                }
+
+                override fun onSessionDestroyed() {
+                    stopTrackingPlayback()
+                }
+            }
+
+            runCatching {
+                controller.registerCallback(callback, mainHandler)
+                trackedPackage = targetPackage
+                trackedController = controller
+                trackedCallback = callback
+            }
+        }
+    }
+
+    fun stopTrackingPlayback() {
+        synchronized(trackingLock) {
+            unregisterTrackedControllerLocked()
+        }
+    }
+
+    fun seekTrackedSource(positionMs: Long) {
+        val controller = synchronized(trackingLock) { trackedController } ?: return
+        runCatching {
+            controller.transportControls.seekTo(positionMs.coerceAtLeast(0L))
+        }
+    }
+
+    private fun unregisterTrackedControllerLocked() {
+        val controller = trackedController
+        val callback = trackedCallback
+        if (controller != null && callback != null) {
+            runCatching { controller.unregisterCallback(callback) }
+        }
+        trackedPackage = null
+        trackedController = null
+        trackedCallback = null
+    }
+
+    private fun pushLiveTimingFromController(pkg: String, controller: MediaController) {
+        val timing = extractPlaybackTiming(controller)
+        NotificationListenerBridge.updatePlaybackTiming(pkg, timing)
+        if (MediaRepostStateHolder.state.value.isActive) {
+            MediaRepostService.updateTiming(applicationContext, timing)
+        }
     }
 
     fun scanActiveNotifications(triggerAutoRepost: Boolean): Int {
@@ -219,6 +303,58 @@ class MediaNotificationListenerService : NotificationListenerService() {
         }.getOrNull()
     }
 
+    private fun resolveMediaController(
+        pkg: String,
+        token: MediaSession.Token? = null
+    ): MediaController? {
+        val directToken = token ?: tokenByPackage[pkg]
+        if (directToken != null) {
+            runCatching { MediaController(this, directToken) }.getOrNull()?.let { return it }
+        }
+        val activeSessions = runCatching {
+            val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+            manager?.getActiveSessions(ComponentName(this, MediaNotificationListenerService::class.java))
+        }.getOrNull().orEmpty()
+        val matched = activeSessions.firstOrNull { it.packageName == pkg }
+        if (matched != null) {
+            tokenByPackage[pkg] = matched.sessionToken
+        }
+        return matched
+    }
+
+    private fun extractPlaybackTiming(controller: MediaController?): PlaybackTiming {
+        if (controller == null) return PlaybackTiming()
+        val meta = runCatching { controller.metadata }.getOrNull()
+        val rawDuration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: -1L
+        val hasFiniteDuration = rawDuration in 1_000L..86_400_000L
+
+        if (!hasFiniteDuration) {
+            return PlaybackTiming(durationMs = -1L, positionMs = -1L)
+        }
+
+        val pb = runCatching { controller.playbackState }.getOrNull()
+        val state = pb?.state
+        val isPlaying = state == null ||
+            state == PlaybackState.STATE_PLAYING ||
+            state == PlaybackState.STATE_BUFFERING
+        val positionMs = pb?.position?.takeIf { it >= 0L } ?: 0L
+        val speed = if (isPlaying) {
+            pb?.playbackSpeed?.takeIf { it > 0f } ?: 1.0f
+        } else {
+            0f
+        }
+        val updateTime = pb?.lastPositionUpdateTime?.takeIf { it > 0L }
+            ?: SystemClock.elapsedRealtime()
+
+        return PlaybackTiming(
+            durationMs = rawDuration,
+            positionMs = positionMs,
+            playbackSpeed = speed,
+            isPlaying = isPlaying,
+            positionUpdateTimeMs = updateTime
+        )
+    }
+
     private fun extractMediaNotification(sbn: StatusBarNotification): CapturedTrackInput? {
         val notification = sbn.notification ?: return null
         if (!isMediaNotification(notification)) return null
@@ -230,28 +366,47 @@ class MediaNotificationListenerService : NotificationListenerService() {
         val rawInfoText = extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString().orEmpty().trim()
         val rawBigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty().trim()
 
-        // If the notification carries a MediaSession token and extras are sparse,
-        // supplement missing fields from MediaController.metadata
-        if (rawTitle.isBlank() || rawText.isBlank()) {
-            val token = getMediaSessionToken(notification)
-            if (token != null) {
-                val meta = runCatching { MediaController(this, token).metadata }.getOrNull()
-                if (meta != null) {
-                    val sessionTitle = meta.getString(MediaMetadata.METADATA_KEY_TITLE)
-                        ?.trim()
-                        .orEmpty()
-                        .ifBlank { meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)?.trim().orEmpty() }
-                    val sessionArtist = meta.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                        ?.trim()
-                        .orEmpty()
-                        .ifBlank { meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)?.trim().orEmpty() }
-                    val sessionAlbum = meta.getString(MediaMetadata.METADATA_KEY_ALBUM)?.trim().orEmpty()
+        val token = getMediaSessionToken(notification)
+        if (token != null) {
+            tokenByPackage[sbn.packageName] = token
+        }
 
-                    if (rawTitle.isBlank() && sessionTitle.isNotBlank()) rawTitle = sessionTitle
-                    if (rawText.isBlank() && sessionArtist.isNotBlank()) rawText = sessionArtist
-                    if (rawSubText.isBlank() && sessionAlbum.isNotBlank()) rawSubText = sessionAlbum
-                }
+        val controller = resolveMediaController(sbn.packageName, token)
+        if (controller != null) {
+            val timing = extractPlaybackTiming(controller)
+            NotificationListenerBridge.updatePlaybackTiming(sbn.packageName, timing)
+
+            val meta = runCatching { controller.metadata }.getOrNull()
+            val sessionTitle = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                ?.trim()
+                .orEmpty()
+                .ifBlank { meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)?.trim().orEmpty() }
+            val sessionArtist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                ?.trim()
+                .orEmpty()
+                .ifBlank { meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.trim().orEmpty() }
+                .ifBlank { meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)?.trim().orEmpty() }
+            val sessionAlbum = meta?.getString(MediaMetadata.METADATA_KEY_ALBUM)
+                ?.trim()
+                .orEmpty()
+                .ifBlank { rawSubText }
+
+            if (sessionTitle.isNotBlank() && (rawTitle.isBlank() || timing.hasFiniteDuration)) {
+                rawTitle = sessionTitle
             }
+            rawText = TrackExtractionEngine.resolvePreferredArtistText(
+                rawText = rawText,
+                rawTitle = rawTitle,
+                sessionTitle = sessionTitle,
+                sessionArtist = sessionArtist,
+                sessionAlbum = sessionAlbum,
+                hasFiniteDuration = timing.hasFiniteDuration
+            )
+            if (rawSubText.isBlank() && sessionAlbum.isNotBlank()) {
+                rawSubText = sessionAlbum
+            }
+        } else if (rawSubText.isNotBlank()) {
+            rawText = TrackExtractionEngine.stripAlbumFromArtist(rawText, rawSubText)
         }
 
         if (rawTitle.isBlank() && rawText.isBlank() && rawSubText.isBlank() && rawBigText.isBlank()) {
@@ -279,19 +434,32 @@ class MediaNotificationListenerService : NotificationListenerService() {
 
     private fun extractFromMediaController(controller: MediaController): CapturedTrackInput? {
         val meta = controller.metadata ?: return null
+        val timing = extractPlaybackTiming(controller)
         val rawTitle = meta.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?.trim()
             .orEmpty()
             .ifBlank { meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)?.trim().orEmpty() }
-        val rawText = meta.getString(MediaMetadata.METADATA_KEY_ARTIST)
+        val sessionArtist = meta.getString(MediaMetadata.METADATA_KEY_ARTIST)
             ?.trim()
             .orEmpty()
+            .ifBlank { meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.trim().orEmpty() }
             .ifBlank { meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)?.trim().orEmpty() }
         val rawSubText = meta.getString(MediaMetadata.METADATA_KEY_ALBUM)?.trim().orEmpty()
+        val rawText = TrackExtractionEngine.resolvePreferredArtistText(
+            rawText = sessionArtist,
+            rawTitle = rawTitle,
+            sessionTitle = rawTitle,
+            sessionArtist = sessionArtist,
+            sessionAlbum = rawSubText,
+            hasFiniteDuration = timing.hasFiniteDuration
+        )
 
         if (rawTitle.isBlank() && rawText.isBlank() && rawSubText.isBlank()) return null
 
         val pkg = controller.packageName
+        tokenByPackage[pkg] = controller.sessionToken
+        NotificationListenerBridge.updatePlaybackTiming(pkg, timing)
+
         val appLabel = resolveAppLabel(pkg)
         return CapturedTrackInput(
             id = "pkg_$pkg",
@@ -319,6 +487,9 @@ class MediaNotificationListenerService : NotificationListenerService() {
 
         if (cleanTitle.isBlank() && cleanArtist.isBlank()) return
 
+        val sourcePackage = captured.metadata.sourcePackage
+        val timing = NotificationListenerBridge.getPlaybackTiming(sourcePackage)
+
         val signature = "$cleanTitle|$cleanArtist"
         val activeState = MediaRepostStateHolder.state.value
         if (
@@ -327,17 +498,23 @@ class MediaNotificationListenerService : NotificationListenerService() {
                 (activeState.title == cleanTitle && activeState.artist == cleanArtist))
         ) {
             lastAutoRepostSignature = signature
+            if (sourcePackage.isNotBlank()) {
+                trackPlaybackForPackage(sourcePackage)
+            }
+            MediaRepostService.updateTiming(applicationContext, timing)
             return
         }
         lastAutoRepostSignature = signature
 
-        val sourceApp = captured.metadata.sourceLabel.ifBlank { captured.metadata.sourcePackage }
+        val sourceApp = captured.metadata.sourceLabel.ifBlank { sourcePackage }
 
         MediaRepostService.startOrUpdate(
             context = applicationContext,
             title = cleanTitle,
             artist = cleanArtist,
-            sourceApp = sourceApp
+            sourceApp = sourceApp,
+            sourcePackage = sourcePackage,
+            timing = timing
         )
 
         serviceScope.launch {
@@ -382,6 +559,8 @@ class MediaNotificationListenerService : NotificationListenerService() {
 
     override fun onDestroy() {
         isListenerBound = false
+        stopTrackingPlayback()
+        tokenByPackage.clear()
         NotificationListenerBridge.detachService(this)
         synchronized(appLabelCache) {
             appLabelCache.clear()

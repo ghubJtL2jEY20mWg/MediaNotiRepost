@@ -150,7 +150,7 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
                     NotificationListenerBridge.requestRebindIfNeeded(getApplication())
                     emitMessage("Reconnecting notification listener — tap Read Active again in a moment")
                 } else {
-                    emitMessage("Enable Notification Access first so MediaNotiRepost can read active media notifications")
+                    emitMessage("Enable Notification Access first so unCute Media Noti Repost can read active media notifications")
                 }
             }
 
@@ -290,12 +290,14 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         val title = state.cleanTitle.trim()
         val artist = state.cleanArtist.trim()
         val sourceApp = state.rawBundle.sourceLabel.trim().ifBlank { "Radio" }
+        val sourcePackage = state.rawBundle.sourcePackage
 
         if (title.isNotBlank() || artist.isNotBlank()) {
             repostTrack(
                 title = title,
                 artist = artist,
-                sourceApp = sourceApp
+                sourceApp = sourceApp,
+                sourcePackage = sourcePackage
             )
         } else {
             NotificationListenerBridge.requestActiveNotificationsScan()
@@ -321,13 +323,14 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
             state.copy(
                 cleanTitle = entry.cleanTitle,
                 cleanArtist = entry.cleanArtist,
-                rawBundle = state.rawBundle.copy(sourceLabel = entry.sourceApp)
+                rawBundle = state.rawBundle.copy(sourceLabel = entry.sourceApp, sourcePackage = "")
             )
         }
         repostTrack(
             title = entry.cleanTitle,
             artist = entry.cleanArtist,
-            sourceApp = entry.sourceApp
+            sourceApp = entry.sourceApp,
+            sourcePackage = ""
         )
     }
 
@@ -343,11 +346,14 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
         if (title.isBlank() && artist.isBlank()) return
         if (title == state.broadcastState.title && artist == state.broadcastState.artist) return
         val sourceApp = state.rawBundle.sourceLabel.trim().ifBlank { "Radio" }
+        val sourcePackage = state.rawBundle.sourcePackage
         MediaRepostService.startOrUpdate(
             context = getApplication(),
             title = title,
             artist = artist,
-            sourceApp = sourceApp
+            sourceApp = sourceApp,
+            sourcePackage = sourcePackage,
+            timing = NotificationListenerBridge.getPlaybackTiming(sourcePackage)
         )
     }
 
@@ -563,13 +569,16 @@ class WorkbenchViewModel(application: Application) : AndroidViewModel(applicatio
     private fun repostTrack(
         title: String,
         artist: String,
-        sourceApp: String
+        sourceApp: String,
+        sourcePackage: String = ""
     ) {
         MediaRepostService.startOrUpdate(
             context = getApplication(),
             title = title,
             artist = artist,
-            sourceApp = sourceApp
+            sourceApp = sourceApp,
+            sourcePackage = sourcePackage,
+            timing = NotificationListenerBridge.getPlaybackTiming(sourcePackage)
         )
 
         viewModelScope.launch {

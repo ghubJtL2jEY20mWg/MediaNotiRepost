@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">MediaNotiRepost</string>
+    <string name="app_name">unCute Media Noti Repost</string>
     <string name="tab_workbench">Workbench</string>
     <string name="tab_rules">Rules</string>
     <string name="tab_history">History</string>
@@ -33,14 +33,14 @@
 
     <string name="label_source_station">Station / Source App</string>
     <string name="label_raw_title">Raw Title</string>
-    <string name="label_raw_text">Raw Artist / Text</string>
+    <string name="label_raw_text">Raw Artist</string>
     <string name="label_raw_subtext">Raw SubText</string>
     <string name="label_raw_infotext">Raw InfoText</string>
     <string name="label_raw_bigtext">Raw BigText</string>
     <string name="label_clean_title">Clean Song Title</string>
     <string name="label_clean_artist">Clean Artist</string>
 
-    <string name="notification_listener_label">MediaNotiRepost Listener</string>
+    <string name="notification_listener_label">unCute Media Noti Repost Listener</string>
     <string name="section_listener">Notification Listener &amp; Auto-Repost</string>
     <string name="btn_read_active_notifications">Read Active</string>
     <string name="btn_notification_access_settings">Listener Access</string>
@@ -48,7 +48,7 @@
     <string name="toggle_strip_tags">Strip [LIVE] / [FM] / (Radio Edit) tags</string>
 
     <string name="permission_banner_title">Notification Permission Required</string>
-    <string name="permission_banner_body">Allow notifications so MediaNotiRepost can post an active MediaStyle session for AirLyrics.</string>
+    <string name="permission_banner_body">Allow notifications so unCute Media Noti Repost can post an active MediaStyle session for AirLyrics.</string>
 
     <string name="empty_history_title">No Reposted Tracks Yet</string>
     <string name="empty_history_body">Repost a cleaned track from the Workbench to log it here for one-tap replay.</string>
